@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="리버 RIVER">
+  <rect width="64" height="64" fill="#070C14"/>
+  <g fill="none" stroke="#C6A667" stroke-width="2.2">
+    <path d="M14 52V22h15.5c5 0 8.6 3 8.6 7.4 0 3.4-1.9 5.9-5 6.9L42 52h-7l-7-12.4h-8V52H14z"/>
+    <path d="M42 22h5l2.6-7H56L50.4 52h-6l2.4-16.4L42 22z" opacity=".6"/>
+    <path d="M10 17h44" stroke-width="1.2" opacity=".55"/>
+  </g>
+</svg>
