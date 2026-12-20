@@ -286,6 +286,45 @@ ul, ol { padding: 0; list-style: none; }
 }
 
 /* ==========================================================================
+   LOCATION (dark) — 도로 → 부지 항공 조감
+   ========================================================================== */
+.location {
+  position: relative; background: var(--ink-2); color: var(--text-d);
+  padding: clamp(84px, 10vw, 150px) 0; scroll-margin-top: 70px;
+  border-top: 1px solid var(--line-d);
+  background-image: radial-gradient(900px 480px at 84% 0%, rgba(198, 166, 103, .10), transparent 62%);
+}
+.location .label { color: var(--gold-2); }
+.location .sec-head .display { color: #F7F3EA; }
+.location .sec-head .lead { color: var(--muted-d); }
+.location .sec-head .lead b { color: #F9F5EC; font-weight: 700; }
+.location-figure { margin-top: clamp(4px, 1vw, 12px); }
+.location-frame {
+  position: relative; overflow: hidden; background: var(--ink-3);
+  border: 1px solid var(--line-gold); aspect-ratio: 16 / 9;
+}
+.location-frame picture, .location-frame img { width: 100%; height: 100%; }
+.location-frame img { object-fit: cover; object-position: 50% 58%; }
+.location-figure figcaption {
+  margin-top: 14px; font-size: .8rem; line-height: 1.65; color: rgba(237, 233, 225, .56);
+  letter-spacing: -.005em;
+}
+.location-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(18px, 2.4vw, 36px);
+  margin-top: clamp(28px, 3.4vw, 48px); padding-top: clamp(24px, 3vw, 40px);
+  border-top: 1px solid var(--line-d);
+}
+.location-item span { display: block; font-size: .68rem; font-weight: 600; letter-spacing: .16em; color: var(--gold); }
+.location-item b {
+  display: block; margin-top: 8px; font-family: var(--font-kr);
+  font-size: clamp(1.02rem, 1.4vw, 1.18rem); font-weight: 600; letter-spacing: -.02em; color: #F7F3EA;
+}
+.location-item p { margin-top: 6px; font-size: .86rem; line-height: 1.7; color: var(--muted-d); }
+@media (max-width: 960px) {
+  .location-grid { grid-template-columns: 1fr; gap: 20px; }
+}
+
+/* ==========================================================================
    PARCELS (light)
    ========================================================================== */
 .parcels { background: var(--ivory-3); color: var(--ink-text); padding: clamp(84px, 10vw, 150px) 0; scroll-margin-top: 70px; }
@@ -571,7 +610,7 @@ ul, ol { padding: 0; list-style: none; }
   .mobile-cta { display: block; }
   .site-footer { padding-bottom: calc(108px + env(safe-area-inset-bottom)); }
   .hero { min-height: 100svh; }
-  .hero-bg img { object-position: 46% 58%; }
+  .hero-bg img { object-position: 50% 50%; }
   .hero-shade {
     background:
       linear-gradient(180deg, rgba(4, 8, 14, .7) 0%, rgba(4, 8, 14, .2) 22%, rgba(4, 8, 14, .3) 46%, rgba(4, 8, 14, .95) 100%);
