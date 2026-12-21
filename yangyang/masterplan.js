@@ -1686,8 +1686,24 @@
   var tourBtn = document.getElementById('yyTourBtn');
 
   function easeInOut(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+  function setTourLabel(txt) {
+    if (!tourBtn) return;
+    var l = tourBtn.querySelector('.yy-tour-label');
+    if (l) l.textContent = txt; else if (!tourBtn.querySelector('.yy-tour-play')) tourBtn.textContent = (txt === '투어 중지' ? '■ ' : '▶ ') + txt;
+    if (txt === '투어 중지') { tourBtn.classList.add('is-playing'); tourBtn.setAttribute('aria-pressed', 'true'); }
+    else { tourBtn.classList.remove('is-playing'); tourBtn.setAttribute('aria-pressed', 'false'); }
+  }
+  function setTourCaption(cap) {
+    if (!tourCap || !cap) return;
+    var s = tourCap.querySelector('.yy-tc-step'), t = tourCap.querySelector('.yy-tc-title'), d = tourCap.querySelector('.yy-tc-desc');
+    if (s) s.textContent = cap.step;
+    if (t) t.textContent = cap.title;
+    if (d) d.textContent = cap.desc;
+  }
   function startTour() {
-    if (curMode !== 'town') setMode('town');
+    if (tour.active) return;
+    try { if (curMode !== 'town') setMode('town'); } catch (err) { curMode = 'town'; }
+    try { if (!scene) scene = getScene('town'); } catch (err) {}
     setAutoRotate(false);
     anim = null;
     tour.active = true;
@@ -1696,18 +1712,20 @@
     var k = clampYawNear(tour.from.yaw, TOUR[0].to.yaw);
     tour.from.yaw = k;
     view.yaw = k;
-    if (tourBtn) { tourBtn.classList.add('is-playing'); tourBtn.setAttribute('aria-pressed', 'true'); tourBtn.querySelector('.yy-tour-label').textContent = '투어 중지'; }
-    if (tourCap) tourCap.hidden = false;
+    setTourLabel('투어 중지');
+    if (tourCap) { tourCap.hidden = false; setTourCaption(TOUR[0]); }
     if (stage) stage.classList.add('is-touring');
+    /* 첫 프레임을 기다리지 않고 즉시 자막·캔버스를 갱신 */
+    try { stepTour(performance.now()); render(); } catch (err) {}
     requestLoop();
   }
   function stopTour() {
     if (!tour.active) return;
     tour.active = false;
-    if (tourBtn) { tourBtn.classList.remove('is-playing'); tourBtn.setAttribute('aria-pressed', 'false'); tourBtn.querySelector('.yy-tour-label').textContent = '단지 투어 재생'; }
+    setTourLabel('단지 투어 재생');
     if (tourCap) tourCap.hidden = true;
     if (stage) stage.classList.remove('is-touring');
-    render();
+    try { render(); } catch (err) {}
   }
   function clampYawNear(y, target) {
     while (y - target > Math.PI) y -= TAU;
@@ -1739,9 +1757,7 @@
     view.tz = lerp(from.tz, target.tz, e);
     var cap = b && local > 0.55 ? b : a;
     if (tourCap) {
-      tourCap.querySelector('.yy-tc-step').textContent = cap.step;
-      tourCap.querySelector('.yy-tc-title').textContent = cap.title;
-      tourCap.querySelector('.yy-tc-desc').textContent = cap.desc;
+      setTourCaption(cap);
       var bar = tourCap.querySelector('.yy-tc-bar i');
       if (bar) bar.style.width = (clamp(t / TOUR_TOTAL, 0, 1) * 100).toFixed(1) + '%';
     }
@@ -1763,7 +1779,7 @@
     if (tour.active) { need = stepTour(now) || true; }
     else if (anim) { need = stepAnim(now) || true; }
     else if (autoRotate && visible) { view.yaw += dt * 0.2; need = true; }
-    if (need) render();
+    if (need) { try { render(); } catch (err) {} }
     if ((tour.active || anim || (autoRotate && visible)) && !loopScheduled) {
       loopScheduled = true;
       requestAnimationFrame(tick);
@@ -1792,26 +1808,57 @@
     if (zin) zin.addEventListener('click', function () { view.zoom = clamp(view.zoom * 1.25, ZOOM_MIN, ZOOM_MAX); if (tour.active) stopTour(); render(); });
     if (zout) zout.addEventListener('click', function () { view.zoom = clamp(view.zoom / 1.25, ZOOM_MIN, ZOOM_MAX); if (tour.active) stopTour(); render(); });
     if (au) au.addEventListener('click', function () { setAutoRotate(!autoRotate); });
-    if (tourBtn) tourBtn.addEventListener('click', function () { if (tour.active) stopTour(); else startTour(); });
+    /* 단지 투어 재생: click(마우스·키보드·모던 터치) + touchend(구형 웹뷰 300ms 지연 우회).
+       350ms 가드로 두 이벤트가 겹쳐도 한 번만 토글됩니다. */
+    var lastTourToggle = 0;
+    function toggleTour() {
+      var now = Date.now();
+      if (now - lastTourToggle < 350) return;
+      lastTourToggle = now;
+      try { if (tour.active) stopTour(); else startTour(); } catch (err) {}
+    }
+    if (tourBtn) {
+      tourBtn.addEventListener('click', toggleTour);
+      var touchStartAt = null;
+      tourBtn.addEventListener('touchstart', function (e) {
+        var t = e.changedTouches && e.changedTouches[0];
+        touchStartAt = t ? { x: t.clientX, y: t.clientY, t: Date.now() } : null;
+      }, { passive: true });
+      tourBtn.addEventListener('touchend', function (e) {
+        var t = e.changedTouches && e.changedTouches[0];
+        if (!t || !touchStartAt) return;
+        var moved = Math.abs(t.clientX - touchStartAt.x) > 12 || Math.abs(t.clientY - touchStartAt.y) > 12;
+        var elapsed = Date.now() - touchStartAt.t;
+        touchStartAt = null;
+        if (moved || elapsed > 900) return;
+        if (e.cancelable) e.preventDefault();
+        toggleTour();
+      }, { passive: false });
+    }
     setAutoRotate(false);
     var ov = document.querySelector('[data-yy-view="overview"]'); if (ov) ov.classList.add('is-active');
-    setMode('town');
+    try { setMode('town'); } catch (err) {}
   }
 
+  function safeResize() { try { resize(); } catch (err) {} }
   if ('ResizeObserver' in window) {
-    new ResizeObserver(function () { resize(); }).observe(stage);
+    new ResizeObserver(function () { safeResize(); }).observe(stage);
   } else {
-    window.addEventListener('resize', resize);
+    window.addEventListener('resize', safeResize);
   }
   if ('IntersectionObserver' in window) {
-    new IntersectionObserver(function (en) {
-      visible = en[0].isIntersecting;
-      if (visible) render();
-    }, { rootMargin: '80px' }).observe(stage);
+    try {
+      new IntersectionObserver(function (en) {
+        visible = !!(en && en[0] && en[0].isIntersecting);
+        if (visible) { try { render(); } catch (err) {} }
+      }, { rootMargin: '80px' }).observe(stage);
+    } catch (err) {}
   }
-  resize();
+  /* 버튼 리스너를 먼저 붙이고(장면 빌드·렌더 오류가 있어도 동작) 그다음에 첫 렌더 */
   bind();
-  window.addEventListener('load', function () { fitScale = null; resize(); });
+  safeResize();
+  window.addEventListener('load', function () { fitScale = null; safeResize(); });
+  window.__yyTour = tour;
 
   /* ======================================================================
      6. 수지분석 계산기 — 52세대 현실적·보수적 수지

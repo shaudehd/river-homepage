@@ -702,7 +702,9 @@ ul, ol { padding: 0; list-style: none; }
 .mp-mode-body b { font-family: var(--font-kr); font-size: .98rem; font-weight: 600; letter-spacing: -.01em; }
 .mp-mode-body em { font-style: normal; font-size: .68rem; letter-spacing: .03em; opacity: .78; }
 .mp-tour-btn {
+  position: relative; z-index: 2; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
   flex: 0 0 auto; align-self: stretch; min-height: 64px; padding: 0 28px; gap: 10px; white-space: nowrap;
+  pointer-events: auto;
 }
 .mp-tour-btn.is-playing { background: #F7F3EA !important; color: #0A1019 !important; box-shadow: none; }
 .yy-tour-play { font-size: .82rem; line-height: 1; }
