@@ -151,12 +151,12 @@ body {
 
 .biz-id { grid-column: 1; grid-row: 1; align-self: start; min-width: 0; }
 
-/* 상단: 골드 독수리 엠블럼 + 화성 향남 롯데캐슬 시그니처 */
+/* 상단: 롯데캐슬 공식 골드 독수리 엠블럼 + 화성 향남 롯데캐슬 시그니처 */
 .biz-brand {
   margin: 0;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: clamp(6px, 1.6vw, 9px);
   min-width: 0;
   font-family: var(--font-kr);
   font-size: clamp(.72rem, 3.15vw, .98rem);
@@ -167,8 +167,8 @@ body {
   white-space: nowrap;
 }
 .biz-emblem {
-  width: clamp(24px, 6.2vw, 28px);
-  height: clamp(24px, 6.2vw, 28px);
+  height: clamp(30px, 7.7vw, 36px);
+  width: auto;
   flex: none;
   display: block;
 }
@@ -462,6 +462,8 @@ body {
 
 /* 아주 좁은 화면: 현장 줄의 '보기' 글자를 화살표만 남겨 본문이 단어 중간에서 끊기지 않게 */
 @media (max-width: 359px) {
+  .biz-brand { font-size: .66rem; gap: 5px; }
+  .biz-emblem { height: 26px; }
   .site-go { font-size: 0; gap: 0; }
   .site-go svg { width: 14px; height: 14px; }
   .site-meta { font-size: .67rem; }
@@ -507,19 +509,7 @@ body {
     <main class="bizcard" id="card" aria-label="노명수 팀장 화성 향남 롯데캐슬 시그니처 분양 안내 명함">
       <div class="biz-id">
         <p class="biz-brand">
-          <svg class="biz-emblem" viewBox="0 0 64 64" fill="#D8B56A" aria-hidden="true" focusable="false">
-            <defs>
-              <g id="eagle-wing">
-                <path d="M28.6 24.8 C 24.0 20.2, 12.0 10.5, 2.0 4.2 C 11.5 16.5, 21.5 25.5, 27.8 30.0 Z"/>
-                <path d="M27.9 30.3 C 24.0 25.8, 15.0 19.3, 5.5 14.2 C 13.2 22.0, 21.2 29.3, 27.2 35.4 Z"/>
-                <path d="M27.2 35.8 C 24.4 32.3, 17.8 28.0, 11.0 25.8 C 16.3 30.6, 21.5 34.8, 27.4 39.4 Z"/>
-              </g>
-            </defs>
-            <use href="#eagle-wing"/>
-            <use href="#eagle-wing" transform="translate(64,0) scale(-1,1)"/>
-            <path fill-rule="evenodd" d="M30.4 21.8 C 29.8 19.6, 30.2 17.0, 31.2 15.0 C 31.8 12.4, 33.8 9.9, 36.8 9.5 C 38.0 9.4, 39.2 9.5, 40.2 9.9 L 44.2 11.5 C 45.1 11.9, 45.2 13.6, 44.3 15.4 C 43.4 14.2, 42.4 13.6, 41.2 13.5 C 40.2 13.5, 39.2 14.0, 38.4 15.0 C 37.6 16.2, 37.2 17.8, 37.6 19.8 C 38.6 24.0, 38.4 31.5, 37.2 40.5 L 27.2 40.5 C 26.0 31.0, 26.6 25.0, 30.4 21.8 Z M38.6 11.75 A 1.2 1.2 0 1 1 36.2 11.75 A 1.2 1.2 0 1 1 38.6 11.75 Z"/>
-            <path d="M27.8 40.0 L 24.0 50.0 L 28.5 47.2 L 32 53.5 L 35.5 47.2 L 40.0 50.0 L 36.2 40.0 Z"/>
-          </svg>
+          <img class="biz-emblem" src="assets/lottecastle-eagle-gold.png" alt="롯데캐슬 골드 독수리 엠블럼" width="270" height="171" decoding="async">
           <span>화성 향남 롯데캐슬 시그니처</span>
         </p>
         <h1 class="biz-name">노명수<span class="role">팀장</span></h1>
