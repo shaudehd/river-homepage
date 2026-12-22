@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="김성준 팀장">
+  <rect width="64" height="64" rx="6" fill="#0B1220"/>
+  <rect x="4.5" y="4.5" width="55" height="55" rx="3" fill="none" stroke="#D8B56A" stroke-width="1.6"/>
+  <text x="32" y="42" text-anchor="middle" font-family="'Hahmlet', 'Noto Serif KR', Batang, serif" font-size="27" font-weight="600" fill="#D8B56A">김</text>
+</svg>
