@@ -27,7 +27,7 @@
 <meta name="twitter:description" content="화성 향남 롯데캐슬 시그니처 분양 안내. 전화·문자·연락처 저장·명함 링크 복사.">
 <meta name="twitter:image" content="https://riverkr.co.kr/biz/qr-biz.png">
 
-<meta name="theme-color" content="#0B1220">
+<meta name="theme-color" content="#FAF8F3">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 
 <!-- 웹폰트: Pretendard(본문) · Hahmlet(이름) · Bodoni Moda(영문 표기) -->
@@ -63,22 +63,24 @@ document.addEventListener('click', function (e) {
 <style>
 /* ==========================================================================
    노명수 팀장 — 화성 향남 롯데캐슬 시그니처 분양 안내 전자 명함 (/biz/)
-   - 상단: 종이 명함 비율(9:5)의 반듯한 네모 명함 본체 (딥 옵시디언 네이비 × 샴페인 골드)
+   - 상단: 종이 명함 비율(9:5)의 반듯한 네모 명함 본체 (페어 화이트·샴페인 아이보리 × 브론즈 골드)
    - 그 아래: 얇고 각진 버튼 4개 + 분양 안내 카드 1줄
+   - 회사 명함(/card/)의 딥 네이비 톤과 한눈에 구분되는 밝은 호텔·분양 홍보관 톤
    ========================================================================== */
 :root {
-  --bg:        #0B1220;
-  --bg-deep:   #080D17;
-  --bg-soft:   #0F1A2E;
-  --gold:      #D8B56A;
-  --gold-2:    #E8D09A;
-  --gold-3:    #F3E5C2;
-  --ivory:     #F4EFE4;
-  --text:      #E6E2D8;
-  --muted:     #93A0B4;
-  --line:      rgba(216, 181, 106, .26);
-  --line-2:    rgba(216, 181, 106, .42);
-  --line-3:    rgba(216, 181, 106, .62);
+  --bg:        #FAF8F3;
+  --bg-deep:   #F2ECE0;
+  --bg-soft:   #FFFDF8;
+  --gold:      #B08D57;
+  --gold-2:    #7F6443;
+  --gold-3:    #6E5333;
+  --ivory:     #FFFFFF;
+  --ink:       #1E2430;
+  --text:      #2C241B;
+  --muted:     #6F675A;
+  --line:      rgba(139, 111, 76, .22);
+  --line-2:    rgba(139, 111, 76, .36);
+  --line-3:    rgba(139, 111, 76, .60);
   --font-sans: "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont,
                "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
   --font-kr:   "Hahmlet", "Noto Serif KR", "Batang", serif;
@@ -93,8 +95,9 @@ body {
   font-family: var(--font-sans);
   color: var(--text);
   background:
-    radial-gradient(880px 520px at 50% -12%, rgba(216, 181, 106, .065), transparent 68%),
-    linear-gradient(180deg, #0A101C 0%, var(--bg) 46%, var(--bg-deep) 100%);
+    radial-gradient(900px 520px at 50% -12%, rgba(214, 186, 138, .30), transparent 70%),
+    radial-gradient(700px 480px at 100% 104%, rgba(226, 208, 172, .26), transparent 72%),
+    linear-gradient(180deg, #FFFFFF 0%, var(--bg) 46%, var(--bg-deep) 100%);
   background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -131,18 +134,30 @@ body {
   border-radius: 6px;
   border: 1px solid var(--line-3);
   background:
-    radial-gradient(360px 200px at 90% -30%, rgba(216, 181, 106, .09), transparent 70%),
-    linear-gradient(135deg, #101B2D 0%, #0B1220 52%, #090F1A 100%);
-  box-shadow: 0 22px 48px -26px rgba(0, 0, 0, .9);
+    radial-gradient(400px 220px at 88% -30%, rgba(214, 186, 138, .24), transparent 70%),
+    radial-gradient(300px 220px at 0% 120%, rgba(226, 208, 172, .20), transparent 70%),
+    linear-gradient(140deg, #FFFFFF 0%, #FCF9F2 50%, #F3ECDF 100%);
+  box-shadow:
+    0 26px 50px -30px rgba(90, 68, 34, .38),
+    0 2px 6px rgba(90, 68, 34, .06),
+    0 1px 0 rgba(255, 255, 255, .9) inset;
   overflow: hidden;
   isolation: isolate;
+}
+/* 상단 포일 한 줄 */
+.bizcard::before {
+  content: "";
+  position: absolute;
+  left: 8%; right: 8%; top: 0; height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(176, 141, 87, .25) 14%, #C9A86A 50%, rgba(176, 141, 87, .25) 86%, transparent);
+  z-index: 2;
 }
 /* 안쪽 얇은 금 실선 (종이 명함 테두리) */
 .bizcard::after {
   content: "";
   position: absolute;
   inset: 4px;
-  border: 1px solid rgba(216, 181, 106, .14);
+  border: 1px solid rgba(139, 111, 76, .16);
   border-radius: 3px;
   pointer-events: none;
   z-index: 0;
@@ -163,7 +178,7 @@ body {
   font-weight: 600;
   line-height: 1.25;
   letter-spacing: .045em;
-  color: var(--gold-2);
+  color: var(--gold-3);
   white-space: nowrap;
 }
 .biz-emblem {
@@ -182,7 +197,7 @@ body {
   font-size: clamp(1.7rem, 8.1vw, 3.3rem);
   line-height: 1.06;
   letter-spacing: .05em;
-  color: #FBF7EE;
+  color: var(--ink);
   white-space: nowrap;
 }
 .biz-name .role {
@@ -199,7 +214,7 @@ body {
   height: 1px;
   margin-top: clamp(5px, 1.5vw, 11px);
   background: var(--gold);
-  opacity: .55;
+  opacity: .8;
 }
 
 .biz-tel {
@@ -211,7 +226,7 @@ body {
   align-items: baseline;
   gap: .45em;
   text-decoration: none;
-  color: var(--ivory);
+  color: var(--ink);
   font-weight: 600;
   font-size: clamp(.86rem, 3.5vw, 1.18rem);
   line-height: 1.2;
@@ -224,7 +239,7 @@ body {
   font-weight: 500;
   font-size: .84em;
   letter-spacing: .06em;
-  color: var(--gold);
+  color: var(--gold-2);
 }
 .biz-tel:hover { color: var(--gold-3); }
 .biz-tel:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; border-radius: 2px; }
@@ -243,9 +258,10 @@ body {
   width: clamp(78px, 24.5vw, 164px);
   height: clamp(78px, 24.5vw, 164px);
   padding: clamp(3px, .9vw, 6px);
-  background: #F7F2E7;
+  background: #FFFFFF;
   border: 1px solid var(--line-3);
   border-radius: 4px;
+  box-shadow: 0 4px 10px -6px rgba(90, 68, 34, .35);
 }
 .biz-qr-tile img { display: block; width: 100%; height: 100%; }
 .biz-qr-cap {
@@ -254,7 +270,7 @@ body {
   line-height: 1.2;
   letter-spacing: .06em;
   color: var(--gold-2);
-  opacity: .9;
+  opacity: 1;
   white-space: nowrap;
 }
 
@@ -273,33 +289,35 @@ body {
   padding: 0 10px;
   border-radius: 4px;
   border: 1px solid var(--line-2);
-  background: rgba(255, 255, 255, .028);
-  color: #EDE8DC;
+  background: linear-gradient(180deg, #FFFFFF 0%, #FBF7EE 100%);
+  color: var(--text);
   font-family: var(--font-sans);
   font-size: .84rem;
   font-weight: 500;
   line-height: 1.2;
   letter-spacing: .02em;
   text-decoration: none;
+  box-shadow: 0 2px 6px -4px rgba(90, 68, 34, .25);
   -webkit-appearance: none;
   appearance: none;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
-  transition: border-color .16s ease, background .16s ease;
+  transition: border-color .16s ease, background .16s ease, box-shadow .16s ease;
 }
 .action svg { width: 15px; height: 15px; flex: none; color: var(--gold-2); }
-.action:hover { border-color: var(--line-3); background: rgba(216, 181, 106, .07); }
-.action:active { background: rgba(216, 181, 106, .14); }
-.action:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.action:hover { border-color: var(--line-3); background: #FFFBF2; box-shadow: 0 4px 10px -6px rgba(90, 68, 34, .32); }
+.action:active { background: #F7EEDB; }
+.action:focus-visible { outline: 2px solid var(--gold-2); outline-offset: 2px; }
 .action--primary {
-  border-color: rgba(216, 181, 106, .78);
-  background: linear-gradient(180deg, rgba(216, 181, 106, .22), rgba(216, 181, 106, .10));
-  color: #FBF5E6;
+  border-color: rgba(176, 141, 87, .85);
+  background: linear-gradient(180deg, #F6E7C4 0%, #EBD2A0 55%, #DFC088 100%);
+  color: #2C2010;
   font-weight: 600;
+  box-shadow: 0 6px 14px -8px rgba(139, 111, 76, .55), 0 1px 0 rgba(255, 255, 255, .7) inset;
 }
 .action--primary svg { color: var(--gold-3); }
-.action--primary:hover { background: linear-gradient(180deg, rgba(216, 181, 106, .30), rgba(216, 181, 106, .15)); }
+.action--primary:hover { background: linear-gradient(180deg, #F9EDD0 0%, #F0DAB0 55%, #E5C994 100%); }
 
 /* ---------- 3) 분양 안내 카드 1줄 ---------- */
 .sites { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
@@ -317,7 +335,7 @@ body {
   content: "";
   flex: 1;
   height: 1px;
-  background: linear-gradient(90deg, rgba(216, 181, 106, .32), rgba(216, 181, 106, 0));
+  background: linear-gradient(90deg, rgba(139, 111, 76, .40), rgba(139, 111, 76, 0));
 }
 .site {
   display: flex;
@@ -327,23 +345,24 @@ body {
   padding: 8px 11px;
   border: 1px solid var(--line);
   border-radius: 4px;
-  background: rgba(255, 255, 255, .02);
+  background: #FFFFFF;
+  box-shadow: 0 3px 10px -8px rgba(90, 68, 34, .28);
   text-decoration: none;
   color: inherit;
   -webkit-tap-highlight-color: transparent;
-  transition: border-color .16s ease, background .16s ease;
+  transition: border-color .16s ease, background .16s ease, box-shadow .16s ease;
 }
-.site:hover { border-color: var(--line-3); background: rgba(216, 181, 106, .055); }
-.site:active { background: rgba(216, 181, 106, .11); }
-.site:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.site:hover { border-color: var(--line-3); background: #FFFCF5; box-shadow: 0 5px 14px -8px rgba(90, 68, 34, .35); }
+.site:active { background: #F9F2E3; }
+.site:focus-visible { outline: 2px solid var(--gold-2); outline-offset: 2px; }
 .site-thumb {
   width: 40px;
   height: 40px;
   flex: none;
   border-radius: 3px;
   overflow: hidden;
-  border: 1px solid rgba(216, 181, 106, .38);
-  background: #121D31;
+  border: 1px solid rgba(139, 111, 76, .40);
+  background: #F2ECE0;
 }
 .site-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .site-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
@@ -352,7 +371,7 @@ body {
   font-weight: 600;
   line-height: 1.3;
   letter-spacing: .01em;
-  color: #F5F1E7;
+  color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -383,7 +402,7 @@ body {
   text-align: center;
   font-size: .62rem;
   letter-spacing: .1em;
-  color: #6C7A8F;
+  color: #786F60;
 }
 
 /* ---------- 토스트 · 복사 실패 시 주소 선택 상자 ---------- */
@@ -397,8 +416,8 @@ body {
   border-radius: 4px;
   background: var(--bg-soft);
   border: 1px solid var(--line-3);
-  box-shadow: 0 14px 32px -14px rgba(0, 0, 0, .9);
-  color: #F6F1E5;
+  box-shadow: 0 14px 32px -14px rgba(90, 68, 34, .45);
+  color: var(--text);
   font-size: .82rem;
   font-weight: 500;
   line-height: 1.45;
@@ -425,7 +444,7 @@ body {
   border-radius: 4px;
   border: 1px solid var(--line-3);
   background: var(--bg-soft);
-  box-shadow: 0 14px 32px -14px rgba(0, 0, 0, .9);
+  box-shadow: 0 14px 32px -14px rgba(90, 68, 34, .45);
 }
 .copy-result[hidden] { display: none; }
 .copy-label { flex: none; font-size: .68rem; letter-spacing: .04em; color: var(--muted); }
@@ -434,7 +453,7 @@ body {
   min-width: 0;
   font-size: .82rem;
   font-weight: 600;
-  color: #F6EFDF;
+  color: var(--ink);
   overflow-wrap: anywhere;
   -webkit-user-select: text;
   user-select: text;
@@ -509,7 +528,7 @@ body {
     <main class="bizcard" id="card" aria-label="노명수 팀장 화성 향남 롯데캐슬 시그니처 분양 안내 명함">
       <div class="biz-id">
         <p class="biz-brand">
-          <img class="biz-emblem" src="assets/lottecastle-eagle-gold.png" alt="롯데캐슬 골드 독수리 엠블럼" width="270" height="171" decoding="async">
+          <img class="biz-emblem" src="assets/lottecastle-eagle-bronze.png" alt="롯데캐슬 브론즈 독수리 엠블럼" width="270" height="171" decoding="async">
           <span>화성 향남 롯데캐슬 시그니처</span>
         </p>
         <h1 class="biz-name">노명수<span class="role">팀장</span></h1>
