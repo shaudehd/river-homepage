@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>노명수 팀장 | 아파트 분양 상담 웹 명함</title>
-<meta name="description" content="노명수 팀장 — 아파트 분양 · 부동산 개발 상담. 화성 향남 롯데캐슬 시그니처. 전화·문자·연락처 저장·명함 링크 복사.">
-<meta name="keywords" content="노명수 팀장, 아파트 분양, 부동산 개발 상담, 분양 상담, 화성 향남 롯데캐슬 시그니처, 전자 명함, 웹 명함">
+<title>노명수 팀장 | 화성 향남 롯데캐슬 시그니처 분양 안내</title>
+<meta name="description" content="노명수 팀장 — 화성 향남 롯데캐슬 시그니처 분양 안내. 전화·문자·연락처 저장·명함 링크 복사.">
+<meta name="keywords" content="노명수 팀장, 화성 향남 롯데캐슬 시그니처, 향남 롯데캐슬 시그니처, 분양 안내, 분양 상담, 전자 명함, 웹 명함">
 <meta name="author" content="노명수 팀장">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="https://riverkr.co.kr/biz/">
@@ -16,15 +16,15 @@
 <meta property="og:site_name" content="노명수 팀장 웹 명함">
 <meta property="og:locale" content="ko_KR">
 <meta property="og:url" content="https://riverkr.co.kr/biz/">
-<meta property="og:title" content="노명수 팀장 | 아파트 분양 상담">
-<meta property="og:description" content="아파트 분양 · 부동산 개발 상담. 전화·문자·연락처 저장·명함 링크 복사.">
+<meta property="og:title" content="노명수 팀장 | 화성 향남 롯데캐슬 시그니처">
+<meta property="og:description" content="화성 향남 롯데캐슬 시그니처 분양 안내. 전화·문자·연락처 저장·명함 링크 복사.">
 <meta property="og:image" content="https://riverkr.co.kr/biz/qr-biz.png">
 <meta property="og:image:width" content="1025">
 <meta property="og:image:height" content="1025">
 <meta property="og:image:alt" content="노명수 팀장 명함 QR — riverkr.co.kr/biz">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="노명수 팀장 | 아파트 분양 상담">
-<meta name="twitter:description" content="아파트 분양 · 부동산 개발 상담. 전화·문자·연락처 저장·명함 링크 복사.">
+<meta name="twitter:title" content="노명수 팀장 | 화성 향남 롯데캐슬 시그니처">
+<meta name="twitter:description" content="화성 향남 롯데캐슬 시그니처 분양 안내. 전화·문자·연락처 저장·명함 링크 복사.">
 <meta name="twitter:image" content="https://riverkr.co.kr/biz/qr-biz.png">
 
 <meta name="theme-color" content="#0B1220">
@@ -62,9 +62,9 @@ document.addEventListener('click', function (e) {
 
 <style>
 /* ==========================================================================
-   노명수 팀장 — 아파트 분양 영업용 전자 명함 (/biz/)
+   노명수 팀장 — 화성 향남 롯데캐슬 시그니처 분양 안내 전자 명함 (/biz/)
    - 상단: 종이 명함 비율(9:5)의 반듯한 네모 명함 본체 (딥 옵시디언 네이비 × 샴페인 골드)
-   - 그 아래: 얇고 각진 버튼 4개 + 진행 현장 1줄
+   - 그 아래: 얇고 각진 버튼 4개 + 분양 안내 카드 1줄
    ========================================================================== */
 :root {
   --bg:        #0B1220;
@@ -151,24 +151,26 @@ body {
 
 .biz-id { grid-column: 1; grid-row: 1; align-self: start; min-width: 0; }
 
-.biz-eyebrow {
+/* 상단: 골드 독수리 엠블럼 + 화성 향남 롯데캐슬 시그니처 */
+.biz-brand {
   margin: 0;
   display: flex;
   align-items: center;
-  gap: 7px;
-  font-size: clamp(.56rem, 2.35vw, .82rem);
-  font-weight: 500;
-  line-height: 1.35;
-  letter-spacing: .06em;
+  gap: 6px;
+  min-width: 0;
+  font-family: var(--font-kr);
+  font-size: clamp(.72rem, 3.15vw, .98rem);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: .045em;
   color: var(--gold-2);
+  white-space: nowrap;
 }
-.biz-eyebrow::before {
-  content: "";
-  width: clamp(12px, 4vw, 22px);
-  height: 1px;
+.biz-emblem {
+  width: clamp(24px, 6.2vw, 28px);
+  height: clamp(24px, 6.2vw, 28px);
   flex: none;
-  background: var(--gold);
-  opacity: .85;
+  display: block;
 }
 
 .biz-name {
@@ -299,7 +301,7 @@ body {
 .action--primary svg { color: var(--gold-3); }
 .action--primary:hover { background: linear-gradient(180deg, rgba(216, 181, 106, .30), rgba(216, 181, 106, .15)); }
 
-/* ---------- 3) 진행 현장 1줄 ---------- */
+/* ---------- 3) 분양 안내 카드 1줄 ---------- */
 .sites { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
 .sites-head {
   display: flex;
@@ -502,9 +504,24 @@ body {
   <div class="sheet">
 
     <!-- ===== 1) 명함 본체 (종이 명함 비율 9:5) ===== -->
-    <main class="bizcard" id="card" aria-label="노명수 팀장 아파트 분양 상담 명함">
+    <main class="bizcard" id="card" aria-label="노명수 팀장 화성 향남 롯데캐슬 시그니처 분양 안내 명함">
       <div class="biz-id">
-        <p class="biz-eyebrow"><span>아파트 분양 · 부동산 개발 상담</span></p>
+        <p class="biz-brand">
+          <svg class="biz-emblem" viewBox="0 0 64 64" fill="#D8B56A" aria-hidden="true" focusable="false">
+            <defs>
+              <g id="eagle-wing">
+                <path d="M28.6 24.8 C 24.0 20.2, 12.0 10.5, 2.0 4.2 C 11.5 16.5, 21.5 25.5, 27.8 30.0 Z"/>
+                <path d="M27.9 30.3 C 24.0 25.8, 15.0 19.3, 5.5 14.2 C 13.2 22.0, 21.2 29.3, 27.2 35.4 Z"/>
+                <path d="M27.2 35.8 C 24.4 32.3, 17.8 28.0, 11.0 25.8 C 16.3 30.6, 21.5 34.8, 27.4 39.4 Z"/>
+              </g>
+            </defs>
+            <use href="#eagle-wing"/>
+            <use href="#eagle-wing" transform="translate(64,0) scale(-1,1)"/>
+            <path fill-rule="evenodd" d="M30.4 21.8 C 29.8 19.6, 30.2 17.0, 31.2 15.0 C 31.8 12.4, 33.8 9.9, 36.8 9.5 C 38.0 9.4, 39.2 9.5, 40.2 9.9 L 44.2 11.5 C 45.1 11.9, 45.2 13.6, 44.3 15.4 C 43.4 14.2, 42.4 13.6, 41.2 13.5 C 40.2 13.5, 39.2 14.0, 38.4 15.0 C 37.6 16.2, 37.2 17.8, 37.6 19.8 C 38.6 24.0, 38.4 31.5, 37.2 40.5 L 27.2 40.5 C 26.0 31.0, 26.6 25.0, 30.4 21.8 Z M38.6 11.75 A 1.2 1.2 0 1 1 36.2 11.75 A 1.2 1.2 0 1 1 38.6 11.75 Z"/>
+            <path d="M27.8 40.0 L 24.0 50.0 L 28.5 47.2 L 32 53.5 L 35.5 47.2 L 40.0 50.0 L 36.2 40.0 Z"/>
+          </svg>
+          <span>화성 향남 롯데캐슬 시그니처</span>
+        </p>
         <h1 class="biz-name">노명수<span class="role">팀장</span></h1>
         <div class="biz-rule" aria-hidden="true"></div>
       </div>
@@ -527,7 +544,7 @@ body {
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#i-phone"/></svg>
         <span>전화</span>
       </a>
-      <a class="action" href="sms:01031440016?body=분양 상담 문의드립니다" aria-label="문자 보내기">
+      <a class="action" href="sms:01031440016?body=화성 향남 롯데캐슬 시그니처 분양 문의드립니다" aria-label="문자 보내기">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#i-sms"/></svg>
         <span>문자</span>
       </a>
@@ -541,11 +558,11 @@ body {
       </button>
     </nav>
 
-    <!-- ===== 3) 진행 현장 1줄 ===== -->
-    <section class="sites" aria-label="진행 현장">
-      <div class="sites-head">진행 현장</div>
+    <!-- ===== 3) 분양 안내 카드 1줄 ===== -->
+    <section class="sites" aria-label="분양 안내">
+      <div class="sites-head">분양 안내</div>
 
-      <a class="site" href="https://riverkr.co.kr/hyangnam-m/" aria-label="화성 향남 롯데캐슬 시그니처 현장 보기">
+      <a class="site" href="https://riverkr.co.kr/hyangnam-m/" aria-label="화성 향남 롯데캐슬 시그니처 분양 안내 보기">
         <span class="site-thumb"><img src="assets/site-hyangnam.webp" alt="" width="192" height="192" loading="lazy" decoding="async"></span>
         <span class="site-body">
           <strong class="site-name">화성 향남 롯데캐슬 시그니처</strong>
@@ -555,7 +572,7 @@ body {
       </a>
     </section>
 
-    <p class="foot">노명수 팀장 · 아파트 분양 · 부동산 개발 상담</p>
+    <p class="foot">화성 향남 롯데캐슬 시그니처 · 노명수 팀장</p>
   </div>
 </div>
 
