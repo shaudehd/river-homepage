@@ -52,6 +52,25 @@
   }
 }
 </script>
+<!-- Google Analytics 4 -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-NEGXT63QYY"></script>
+<script>
+window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());
+gtag('config', 'G-NEGXT63QYY');
+/* 전환 이벤트: tel: 클릭(phone_click) · 수지분석표 .xlsx 다운로드(feasibility_download) */
+document.addEventListener('click', function (e) {
+  var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+  if (!a) return;
+  var href = a.getAttribute('href') || '';
+  if (href.indexOf('tel:') === 0) {
+    gtag('event', 'phone_click', { site: 'hyangnam', phone: href, transport_type: 'beacon' });
+  } else if (/\.xlsx([?#]|$)/i.test(href)) {
+    gtag('event', 'feasibility_download', { file: href, transport_type: 'beacon' });
+  }
+}, true);
+</script>
 </head>
 <body>
 <a class="skip-link" href="#main">본문으로 건너뛰기</a>
