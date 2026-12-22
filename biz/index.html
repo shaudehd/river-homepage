@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>노명수 팀장 | 아파트 분양 상담 웹 명함</title>
+<meta name="description" content="노명수 팀장 — 아파트 분양 · 부동산 개발 상담. 화성 향남 롯데캐슬 시그니처, 양양 8,665평 부지. 전화·문자·연락처 저장·명함 링크 복사.">
+<meta name="keywords" content="노명수 팀장, 아파트 분양, 부동산 개발 상담, 분양 상담, 화성 향남 롯데캐슬 시그니처, 양양 8,665평, 전자 명함, 웹 명함">
+<meta name="author" content="노명수 팀장">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://riverkr.co.kr/biz/">
+<link rel="alternate" type="text/vcard" href="roh-myeongsu.vcf">
+
+<!-- Open Graph / 카카오톡·SNS 공유 -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="노명수 팀장 웹 명함">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:url" content="https://riverkr.co.kr/biz/">
+<meta property="og:title" content="노명수 팀장 | 아파트 분양 상담">
+<meta property="og:description" content="아파트 분양 · 부동산 개발 상담. 전화·문자·연락처 저장·명함 링크 복사.">
+<meta property="og:image" content="https://riverkr.co.kr/biz/qr-biz.png">
+<meta property="og:image:width" content="1025">
+<meta property="og:image:height" content="1025">
+<meta property="og:image:alt" content="노명수 팀장 명함 QR — riverkr.co.kr/biz">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="노명수 팀장 | 아파트 분양 상담">
+<meta name="twitter:description" content="아파트 분양 · 부동산 개발 상담. 전화·문자·연락처 저장·명함 링크 복사.">
+<meta name="twitter:image" content="https://riverkr.co.kr/biz/qr-biz.png">
+
+<meta name="theme-color" content="#0B1220">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+
+<!-- 웹폰트: Pretendard(본문) · Hahmlet(이름) · Bodoni Moda(영문 표기) -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400..700&family=Hahmlet:wght@400;500;600;700&display=swap">
+
+<!-- Google Analytics 4 -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-NEGXT63QYY"></script>
+<script>
+window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());
+gtag('config', 'G-NEGXT63QYY');
+/* 전환 이벤트: 전화(phone_click) · 문자(sms_click) · 연락처 저장(vcard_save) · 현장 이동(site_click) */
+document.addEventListener('click', function (e) {
+  var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+  if (!a) return;
+  var href = a.getAttribute('href') || '';
+  if (href.indexOf('tel:') === 0) {
+    gtag('event', 'phone_click', { site: 'biz_card', phone: href, transport_type: 'beacon' });
+  } else if (href.indexOf('sms:') === 0) {
+    gtag('event', 'sms_click', { site: 'biz_card', transport_type: 'beacon' });
+  } else if (a.hasAttribute('download') || /\.vcf([?#]|$)/i.test(href)) {
+    gtag('event', 'vcard_save', { site: 'biz_card', file: href, transport_type: 'beacon' });
+  } else if (/riverkr\.co\.kr\/(hyangnam-m|yangyang)\/?$/i.test(href)) {
+    gtag('event', 'site_click', { site: 'biz_card', target: href, transport_type: 'beacon' });
+  }
+}, true);
+</script>
+
+<style>
+/* ==========================================================================
+   노명수 팀장 — 아파트 분양 영업용 전자 명함 (/biz/)
+   - 상단: 종이 명함 비율(9:5)의 반듯한 네모 명함 본체 (딥 옵시디언 네이비 × 샴페인 골드)
+   - 그 아래: 얇고 각진 버튼 4개 + 진행 현장 2줄
+   ========================================================================== */
+:root {
+  --bg:        #0B1220;
+  --bg-deep:   #080D17;
+  --bg-soft:   #0F1A2E;
+  --gold:      #D8B56A;
+  --gold-2:    #E8D09A;
+  --gold-3:    #F3E5C2;
+  --ivory:     #F4EFE4;
+  --text:      #E6E2D8;
+  --muted:     #93A0B4;
+  --line:      rgba(216, 181, 106, .26);
+  --line-2:    rgba(216, 181, 106, .42);
+  --line-3:    rgba(216, 181, 106, .62);
+  --font-sans: "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont,
+               "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --font-kr:   "Hahmlet", "Noto Serif KR", "Batang", serif;
+  --font-en:   "Bodoni Moda", "Bodoni 72", "Didot", "Times New Roman", Georgia, serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; background: var(--bg-deep); }
+body {
+  margin: 0;
+  min-height: 100dvh;
+  font-family: var(--font-sans);
+  color: var(--text);
+  background:
+    radial-gradient(880px 520px at 50% -12%, rgba(216, 181, 106, .065), transparent 68%),
+    linear-gradient(180deg, #0A101C 0%, var(--bg) 46%, var(--bg-deep) 100%);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+.stage {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: max(20px, env(safe-area-inset-top)) 12px calc(20px + env(safe-area-inset-bottom));
+}
+
+.sheet {
+  width: 100%;
+  max-width: 720px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* ---------- 1) 명함 본체: 종이 명함 비율 9:5, 반듯한 모서리 ---------- */
+.bizcard {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 9 / 5;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: 1fr auto;
+  column-gap: clamp(10px, 3.2%, 22px);
+  padding: clamp(13px, 4.4%, 32px);
+  border-radius: 6px;
+  border: 1px solid var(--line-3);
+  background:
+    radial-gradient(360px 200px at 90% -30%, rgba(216, 181, 106, .09), transparent 70%),
+    linear-gradient(135deg, #101B2D 0%, #0B1220 52%, #090F1A 100%);
+  box-shadow: 0 22px 48px -26px rgba(0, 0, 0, .9);
+  overflow: hidden;
+  isolation: isolate;
+}
+/* 안쪽 얇은 금 실선 (종이 명함 테두리) */
+.bizcard::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1px solid rgba(216, 181, 106, .14);
+  border-radius: 3px;
+  pointer-events: none;
+  z-index: 0;
+}
+.bizcard > * { position: relative; z-index: 1; }
+
+.biz-id { grid-column: 1; grid-row: 1; align-self: start; min-width: 0; }
+
+.biz-eyebrow {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: clamp(.56rem, 2.35vw, .82rem);
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: .06em;
+  color: var(--gold-2);
+}
+.biz-eyebrow::before {
+  content: "";
+  width: clamp(12px, 4vw, 22px);
+  height: 1px;
+  flex: none;
+  background: var(--gold);
+  opacity: .85;
+}
+
+.biz-name {
+  margin: clamp(5px, 1.6vw, 12px) 0 0;
+  display: flex;
+  align-items: baseline;
+  font-family: var(--font-kr);
+  font-weight: 600;
+  font-size: clamp(1.7rem, 8.1vw, 3.3rem);
+  line-height: 1.06;
+  letter-spacing: .05em;
+  color: #FBF7EE;
+  white-space: nowrap;
+}
+.biz-name .role {
+  margin-left: .26em;
+  font-family: var(--font-kr);
+  font-weight: 500;
+  font-size: .42em;
+  letter-spacing: .12em;
+  color: var(--gold-2);
+}
+
+.biz-rule {
+  width: clamp(18px, 6vw, 34px);
+  height: 1px;
+  margin-top: clamp(5px, 1.5vw, 11px);
+  background: var(--gold);
+  opacity: .55;
+}
+
+.biz-tel {
+  grid-column: 1;
+  grid-row: 2;
+  align-self: end;
+  justify-self: start;
+  display: inline-flex;
+  align-items: baseline;
+  gap: .45em;
+  text-decoration: none;
+  color: var(--ivory);
+  font-weight: 600;
+  font-size: clamp(.86rem, 3.5vw, 1.18rem);
+  line-height: 1.2;
+  letter-spacing: .02em;
+  font-variant-numeric: tabular-nums;
+  -webkit-tap-highlight-color: transparent;
+}
+.biz-tel .m {
+  font-family: var(--font-en);
+  font-weight: 500;
+  font-size: .84em;
+  letter-spacing: .06em;
+  color: var(--gold);
+}
+.biz-tel:hover { color: var(--gold-3); }
+.biz-tel:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; border-radius: 2px; }
+
+/* 명함 우측: 미니 QR */
+.biz-qr {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+.biz-qr-tile {
+  width: clamp(78px, 24.5vw, 164px);
+  height: clamp(78px, 24.5vw, 164px);
+  padding: clamp(3px, .9vw, 6px);
+  background: #F7F2E7;
+  border: 1px solid var(--line-3);
+  border-radius: 4px;
+}
+.biz-qr-tile img { display: block; width: 100%; height: 100%; }
+.biz-qr-cap {
+  font-size: clamp(.46rem, 1.55vw, .68rem);
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: .06em;
+  color: var(--gold-2);
+  opacity: .9;
+  white-space: nowrap;
+}
+
+/* ---------- 2) 얇고 네모난 버튼 4개 ---------- */
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+.action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 48px;
+  padding: 0 10px;
+  border-radius: 4px;
+  border: 1px solid var(--line-2);
+  background: rgba(255, 255, 255, .028);
+  color: #EDE8DC;
+  font-family: var(--font-sans);
+  font-size: .84rem;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: .02em;
+  text-decoration: none;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: border-color .16s ease, background .16s ease;
+}
+.action svg { width: 15px; height: 15px; flex: none; color: var(--gold-2); }
+.action:hover { border-color: var(--line-3); background: rgba(216, 181, 106, .07); }
+.action:active { background: rgba(216, 181, 106, .14); }
+.action:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.action--primary {
+  border-color: rgba(216, 181, 106, .78);
+  background: linear-gradient(180deg, rgba(216, 181, 106, .22), rgba(216, 181, 106, .10));
+  color: #FBF5E6;
+  font-weight: 600;
+}
+.action--primary svg { color: var(--gold-3); }
+.action--primary:hover { background: linear-gradient(180deg, rgba(216, 181, 106, .30), rgba(216, 181, 106, .15)); }
+
+/* ---------- 3) 진행 현장 2줄 ---------- */
+.sites { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.sites-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 2px 2px;
+  font-size: .68rem;
+  font-weight: 600;
+  letter-spacing: .16em;
+  color: var(--gold-2);
+}
+.sites-head::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(216, 181, 106, .32), rgba(216, 181, 106, 0));
+}
+.site {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, .02);
+  text-decoration: none;
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color .16s ease, background .16s ease;
+}
+.site:hover { border-color: var(--line-3); background: rgba(216, 181, 106, .055); }
+.site:active { background: rgba(216, 181, 106, .11); }
+.site:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.site-thumb {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 3px;
+  overflow: hidden;
+  border: 1px solid rgba(216, 181, 106, .38);
+  background: #121D31;
+}
+.site-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.site-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.site-name {
+  font-size: .9rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: .01em;
+  color: #F5F1E7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.site-meta {
+  font-size: .72rem;
+  font-weight: 400;
+  line-height: 1.35;
+  letter-spacing: .01em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.site-go {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: .68rem;
+  font-weight: 500;
+  letter-spacing: .06em;
+  color: var(--gold-2);
+  white-space: nowrap;
+}
+.site-go svg { width: 12px; height: 12px; }
+
+.foot {
+  margin: 12px 0 0;
+  text-align: center;
+  font-size: .62rem;
+  letter-spacing: .1em;
+  color: #6C7A8F;
+}
+
+/* ---------- 토스트 · 복사 실패 시 주소 선택 상자 ---------- */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(22px + env(safe-area-inset-bottom));
+  z-index: 50;
+  max-width: min(400px, calc(100vw - 28px));
+  padding: 10px 16px;
+  border-radius: 4px;
+  background: var(--bg-soft);
+  border: 1px solid var(--line-3);
+  box-shadow: 0 14px 32px -14px rgba(0, 0, 0, .9);
+  color: #F6F1E5;
+  font-size: .82rem;
+  font-weight: 500;
+  line-height: 1.45;
+  text-align: center;
+  opacity: 0;
+  transform: translate(-50%, 10px);
+  pointer-events: none;
+  transition: opacity .22s ease, transform .22s ease;
+}
+.toast.is-show { opacity: 1; transform: translate(-50%, 0); }
+
+.copy-result {
+  position: fixed;
+  left: 50%;
+  bottom: calc(22px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: max-content;
+  max-width: min(400px, calc(100vw - 28px));
+  padding: 10px 13px;
+  border-radius: 4px;
+  border: 1px solid var(--line-3);
+  background: var(--bg-soft);
+  box-shadow: 0 14px 32px -14px rgba(0, 0, 0, .9);
+}
+.copy-result[hidden] { display: none; }
+.copy-label { flex: none; font-size: .68rem; letter-spacing: .04em; color: var(--muted); }
+.copy-url {
+  flex: 1;
+  min-width: 0;
+  font-size: .82rem;
+  font-weight: 600;
+  color: #F6EFDF;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* ---------- 넓은 화면(PC·태블릿): 명함 한 장 + 버튼 한 줄 ---------- */
+@media (min-width: 760px) {
+  .stage { padding: 36px 24px; }
+  .sheet { gap: 12px; }
+  .actions { grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .action { min-height: 52px; font-size: .92rem; }
+  .action svg { width: 17px; height: 17px; }
+  .sites { gap: 8px; margin-top: 6px; }
+  .sites-head { font-size: .76rem; }
+  .site { min-height: 62px; padding: 10px 14px; gap: 13px; }
+  .site-thumb { width: 46px; height: 46px; border-radius: 3px; }
+  .site-name { font-size: 1.02rem; }
+  .site-meta { font-size: .8rem; }
+  .site-go { font-size: .74rem; }
+}
+
+@media (min-width: 1100px) {
+  .stage { padding: 44px 24px; }
+}
+
+/* 아주 좁은 화면: 현장 줄의 '보기' 글자를 화살표만 남겨 본문이 단어 중간에서 끊기지 않게 */
+@media (max-width: 359px) {
+  .site-go { font-size: 0; gap: 0; }
+  .site-go svg { width: 14px; height: 14px; }
+  .site-meta { font-size: .67rem; }
+  .action { font-size: .8rem; padding: 0 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .action, .site, .toast { transition: none; }
+}
+</style>
+</head>
+<body>
+
+<!-- SVG 아이콘 정의 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-phone" viewBox="0 0 24 24">
+      <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>
+    </symbol>
+    <symbol id="i-sms" viewBox="0 0 24 24">
+      <path d="M21 12.2a7.3 7.3 0 0 1-7.9 7.1 8.7 8.7 0 0 1-2.6-.45L5 21l1.15-3.9A6.8 6.8 0 0 1 4.6 12.2 7.3 7.3 0 0 1 12.1 5h.7A7.2 7.2 0 0 1 21 12v.2z"/>
+      <path d="M8.6 12h.01M12 12h.01M15.4 12h.01"/>
+    </symbol>
+    <symbol id="i-contact" viewBox="0 0 24 24">
+      <rect x="2.5" y="5" width="19" height="14" rx="1.6"/>
+      <circle cx="8.2" cy="10.6" r="2.1"/>
+      <path d="M4.8 16.2c.7-1.7 2-2.6 3.4-2.6s2.7.9 3.4 2.6M14.2 9.6h4.3M14.2 13.2h3.1"/>
+    </symbol>
+    <symbol id="i-link" viewBox="0 0 24 24">
+      <path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/>
+      <path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/>
+    </symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24">
+      <path d="M5 12h14M13 6l6 6-6 6"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="stage">
+  <div class="sheet">
+
+    <!-- ===== 1) 명함 본체 (종이 명함 비율 9:5) ===== -->
+    <main class="bizcard" id="card" aria-label="노명수 팀장 아파트 분양 상담 명함">
+      <div class="biz-id">
+        <p class="biz-eyebrow"><span>아파트 분양 · 부동산 개발 상담</span></p>
+        <h1 class="biz-name">노명수<span class="role">팀장</span></h1>
+        <div class="biz-rule" aria-hidden="true"></div>
+      </div>
+
+      <a class="biz-tel" href="tel:01031440016" aria-label="전화 010-3144-0016">
+        <span class="m">M.</span><span>010-3144-0016</span>
+      </a>
+
+      <div class="biz-qr">
+        <div class="biz-qr-tile">
+          <img src="qr-biz.png" alt="명함 QR 코드 — https://riverkr.co.kr/biz/" width="1025" height="1025" decoding="async">
+        </div>
+        <span class="biz-qr-cap">riverkr.co.kr/biz</span>
+      </div>
+    </main>
+
+    <!-- ===== 2) 얇고 네모난 버튼 4개 ===== -->
+    <nav class="actions" aria-label="연락 및 저장">
+      <a class="action action--primary" href="tel:01031440016" aria-label="전화 걸기 010-3144-0016">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#i-phone"/></svg>
+        <span>전화</span>
+      </a>
+      <a class="action" href="sms:01031440016?body=분양 상담 문의드립니다" aria-label="문자 보내기">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#i-sms"/></svg>
+        <span>문자</span>
+      </a>
+      <a class="action" href="roh-myeongsu.vcf" download="roh-myeongsu.vcf" aria-label="연락처 저장 (.vcf 파일 내려받기)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#i-contact"/></svg>
+        <span>연락처 저장(.vcf)</span>
+      </a>
+      <button type="button" class="action" id="copyLink" aria-label="명함 링크 복사">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#i-link"/></svg>
+        <span>링크 복사</span>
+      </button>
+    </nav>
+
+    <!-- ===== 3) 진행 현장 2줄 ===== -->
+    <section class="sites" aria-label="진행 현장">
+      <div class="sites-head">진행 현장</div>
+
+      <a class="site" href="https://riverkr.co.kr/hyangnam-m/" aria-label="화성 향남 롯데캐슬 시그니처 현장 보기">
+        <span class="site-thumb"><img src="assets/site-hyangnam.webp" alt="" width="192" height="192" loading="lazy" decoding="async"></span>
+        <span class="site-body">
+          <strong class="site-name">화성 향남 롯데캐슬 시그니처</strong>
+          <span class="site-meta">1,542세대 · 84㎡ 4.67억~ · 계약금 5%</span>
+        </span>
+        <span class="site-go" aria-hidden="true">보기<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-arrow"/></svg></span>
+      </a>
+
+      <a class="site" href="https://riverkr.co.kr/yangyang/" aria-label="양양 8,665평 부지 현장 보기">
+        <span class="site-thumb"><img src="assets/site-yangyang.webp" alt="" width="192" height="192" loading="lazy" decoding="async"></span>
+        <span class="site-body">
+          <strong class="site-name">양양 8,665평 부지</strong>
+          <span class="site-meta">인접 2필지 · 52세대 테라스 타운하우스 검토</span>
+        </span>
+        <span class="site-go" aria-hidden="true">보기<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-arrow"/></svg></span>
+      </a>
+    </section>
+
+    <p class="foot">노명수 팀장 · 아파트 분양 · 부동산 개발 상담</p>
+  </div>
+</div>
+
+<div class="copy-result" id="copyResult" hidden>
+  <span class="copy-label">명함 주소</span>
+  <span class="copy-url" id="copyUrl" tabindex="0">https://riverkr.co.kr/biz/</span>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var CARD_URL = 'https://riverkr.co.kr/biz/';
+
+  var toastEl = document.getElementById('toast');
+  var toastTimer = null;
+
+  function toast(message) {
+    if (!toastEl) return;
+    toastEl.textContent = message;
+    toastEl.classList.add('is-show');
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(function () {
+      toastEl.classList.remove('is-show');
+    }, 3000);
+  }
+
+  /* ---------- 명함 링크 복사 ---------- */
+  var copyBtnEl = document.getElementById('copyLink');
+  var copyResultEl = document.getElementById('copyResult');
+  var copyUrlEl = document.getElementById('copyUrl');
+
+  function showCopyUrl(url) {
+    if (!copyResultEl || !copyUrlEl) return;
+    copyUrlEl.textContent = url;
+    copyResultEl.hidden = false;
+  }
+
+  function selectCopyUrl() {
+    if (!copyUrlEl) return;
+    try {
+      var range = document.createRange();
+      range.selectNodeContents(copyUrlEl);
+      var sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+    } catch (e) { /* 선택에 실패해도 주소는 화면에 보입니다 */ }
+  }
+
+  function fallbackCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-1000px';
+    ta.style.left = '0';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    ta.remove();
+    return ok;
+  }
+
+  function copyLink() {
+    showCopyUrl(CARD_URL);
+    function done(ok) {
+      if (ok) {
+        copyResultEl.hidden = true;
+        toast('명함 링크가 복사되었습니다.');
+      } else {
+        selectCopyUrl();
+        toast('아래 명함 주소를 길게 눌러 복사해 주세요.');
+      }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(CARD_URL).then(
+        function () { done(true); },
+        function () { done(fallbackCopy(CARD_URL)); }
+      );
+    } else {
+      done(fallbackCopy(CARD_URL));
+    }
+  }
+
+  if (copyBtnEl) copyBtnEl.addEventListener('click', copyLink);
+
+  document.addEventListener('click', function (e) {
+    if (!copyResultEl || copyResultEl.hidden) return;
+    var t = e.target;
+    if (copyResultEl.contains(t)) return;
+    if (copyBtnEl && (copyBtnEl === t || copyBtnEl.contains(t))) return;
+    copyResultEl.hidden = true;
+  });
+})();
+</script>
+</body>
+</html>
