@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>노명수 팀장 | 아파트 분양 상담 웹 명함</title>
-<meta name="description" content="노명수 팀장 — 아파트 분양 · 부동산 개발 상담. 화성 향남 롯데캐슬 시그니처, 양양 8,665평 부지. 전화·문자·연락처 저장·명함 링크 복사.">
-<meta name="keywords" content="노명수 팀장, 아파트 분양, 부동산 개발 상담, 분양 상담, 화성 향남 롯데캐슬 시그니처, 양양 8,665평, 전자 명함, 웹 명함">
+<meta name="description" content="노명수 팀장 — 아파트 분양 · 부동산 개발 상담. 화성 향남 롯데캐슬 시그니처. 전화·문자·연락처 저장·명함 링크 복사.">
+<meta name="keywords" content="노명수 팀장, 아파트 분양, 부동산 개발 상담, 분양 상담, 화성 향남 롯데캐슬 시그니처, 전자 명함, 웹 명함">
 <meta name="author" content="노명수 팀장">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="https://riverkr.co.kr/biz/">
@@ -54,7 +54,7 @@ document.addEventListener('click', function (e) {
     gtag('event', 'sms_click', { site: 'biz_card', transport_type: 'beacon' });
   } else if (a.hasAttribute('download') || /\.vcf([?#]|$)/i.test(href)) {
     gtag('event', 'vcard_save', { site: 'biz_card', file: href, transport_type: 'beacon' });
-  } else if (/riverkr\.co\.kr\/(hyangnam-m|yangyang)\/?$/i.test(href)) {
+  } else if (/riverkr\.co\.kr\/hyangnam-m\/?$/i.test(href)) {
     gtag('event', 'site_click', { site: 'biz_card', target: href, transport_type: 'beacon' });
   }
 }, true);
@@ -64,7 +64,7 @@ document.addEventListener('click', function (e) {
 /* ==========================================================================
    노명수 팀장 — 아파트 분양 영업용 전자 명함 (/biz/)
    - 상단: 종이 명함 비율(9:5)의 반듯한 네모 명함 본체 (딥 옵시디언 네이비 × 샴페인 골드)
-   - 그 아래: 얇고 각진 버튼 4개 + 진행 현장 2줄
+   - 그 아래: 얇고 각진 버튼 4개 + 진행 현장 1줄
    ========================================================================== */
 :root {
   --bg:        #0B1220;
@@ -299,7 +299,7 @@ body {
 .action--primary svg { color: var(--gold-3); }
 .action--primary:hover { background: linear-gradient(180deg, rgba(216, 181, 106, .30), rgba(216, 181, 106, .15)); }
 
-/* ---------- 3) 진행 현장 2줄 ---------- */
+/* ---------- 3) 진행 현장 1줄 ---------- */
 .sites { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
 .sites-head {
   display: flex;
@@ -541,7 +541,7 @@ body {
       </button>
     </nav>
 
-    <!-- ===== 3) 진행 현장 2줄 ===== -->
+    <!-- ===== 3) 진행 현장 1줄 ===== -->
     <section class="sites" aria-label="진행 현장">
       <div class="sites-head">진행 현장</div>
 
@@ -550,15 +550,6 @@ body {
         <span class="site-body">
           <strong class="site-name">화성 향남 롯데캐슬 시그니처</strong>
           <span class="site-meta">1,542세대 · 84㎡ 4.67억~ · 계약금 5%</span>
-        </span>
-        <span class="site-go" aria-hidden="true">보기<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-arrow"/></svg></span>
-      </a>
-
-      <a class="site" href="https://riverkr.co.kr/yangyang/" aria-label="양양 8,665평 부지 현장 보기">
-        <span class="site-thumb"><img src="assets/site-yangyang.webp" alt="" width="192" height="192" loading="lazy" decoding="async"></span>
-        <span class="site-body">
-          <strong class="site-name">양양 8,665평 부지</strong>
-          <span class="site-meta">인접 2필지 · 52세대 테라스 타운하우스 검토</span>
         </span>
         <span class="site-go" aria-hidden="true">보기<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-arrow"/></svg></span>
       </a>
