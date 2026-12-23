@@ -103,43 +103,10 @@
     });
   });
 
-  /* ---------- 상세 수지분석표 엑셀(.xlsx) 다운로드 ----------
-     웹·미니앱 모두에서 저장/공유 시트가 뜨도록 fetch → blob 다운로드.
-     (fetch 실패 시 원래 href 로 이동) */
-  Array.prototype.forEach.call(document.querySelectorAll('a[data-xlsx]'), function (a) {
-    a.addEventListener('click', function (e) {
-      if (!window.fetch || !window.URL || !URL.createObjectURL) return;
-      e.preventDefault();
-      var name = a.getAttribute('download') || 'yangyang-8665-feasibility.xlsx';
-      var href = a.getAttribute('href');
-      var MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-      function save(blob) {
-        var url = URL.createObjectURL(new Blob([blob], { type: MIME }));
-        var t = document.createElement('a');
-        t.href = url; t.download = name; t.style.display = 'none';
-        document.body.appendChild(t);
-        t.click();
-        setTimeout(function () {
-          if (t.parentNode) t.parentNode.removeChild(t);
-          try { URL.revokeObjectURL(url); } catch (err) {}
-        }, 5000);
-      }
-      /* 미니앱: 페이지 안에 base64 로 심어 둔 엑셀 원본을 바로 내려받기 */
-      if (window.__YY_XLSX_B64) {
-        try {
-          var bin = atob(window.__YY_XLSX_B64);
-          var bytes = new Uint8Array(bin.length);
-          for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-          save(bytes);
-          return;
-        } catch (err) {}
-      }
-      fetch(href).then(function (r) {
-        if (!r.ok) throw new Error('xlsx ' + r.status);
-        return r.blob();
-      }).then(save).catch(function () { window.location.href = href; });
-    });
-  });
+  /* ---------- 수지분석표 다운로드 ----------
+     정적 파일 직접 링크(<a href="...xlsx" download> / <a href="...pdf" target="_blank">)로 동작합니다.
+     카카오톡·당근 인앱 브라우저에서 막히던 fetch → blob → URL.createObjectURL → a.click()
+     가로채기 코드는 제거했습니다(인앱 WebView는 blob 다운로드를 처리하지 못함). */
 
   /* ---------- Reveal on scroll ---------- */
   var revealEls = Array.prototype.slice.call(document.querySelectorAll('.reveal'));
