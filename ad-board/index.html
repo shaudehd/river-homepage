@@ -1,0 +1,810 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>리버 광고 현황판</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=2">
+<meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101114" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="리버 현황판">
+<meta name="description" content="리버 4매체(카카오모먼트 · 당근 · 메타) 광고 집행 현황 요약">
+<style>
+  :root {
+    --ground: #F6F7F9;
+    --card: #FFFFFF;
+    --fill: #F3F4F6;
+    --text: #111214;
+    --quiet: #6B7078;
+    --faint: #9AA0A8;
+    --key: #111214;
+    --on-key: #FFFFFF;
+    --green: #15803D;
+    --green-bg: #DCFCE7;
+    --amber: #B45309;
+    --amber-bg: #FEF3C7;
+    --red: #B91C1C;
+    --red-bg: #FEE2E2;
+    --radius-card: 20px;
+    --radius-inner: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ground: #101114;
+      --card: #1B1D22;
+      --fill: rgb(255 255 255 / .07);
+      --text: #F4F5F7;
+      --quiet: #B6BAC4;
+      --faint: #7E8490;
+      --key: #F4F5F7;
+      --on-key: #111214;
+      --green: #4ADE80;
+      --green-bg: rgb(74 222 128 / .14);
+      --amber: #FBBF24;
+      --amber-bg: rgb(251 191 36 / .14);
+      --red: #F87171;
+      --red-bg: rgb(248 113 113 / .14);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--text);
+    font-family: Pretendard, system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    font-variant-numeric: tabular-nums;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+    -webkit-tap-highlight-color: transparent;
+    scroll-behavior: smooth;
+  }
+  .wrap {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: calc(16px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 2px 2px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-bottom: 4px;
+  }
+  .brand-mark {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    display: block;
+    flex-shrink: 0;
+  }
+  .brand-name {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: var(--quiet);
+  }
+  h1 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  .sub {
+    margin-top: 4px;
+    font-size: 13px;
+    color: var(--quiet);
+  }
+  .header-actions {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+  }
+  .btn-refresh {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--key);
+    color: var(--on-key);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 120ms ease-out, opacity 120ms ease-out;
+  }
+  .btn-refresh:active { transform: scale(.96); opacity: .88; }
+  .btn-install {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--green-bg);
+    color: var(--green);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 120ms ease-out;
+  }
+  .btn-install:active { transform: scale(.96); }
+
+  /* Install tip */
+  .install-tip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--card);
+    border-radius: 999px;
+    padding: 10px 14px;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--quiet);
+  }
+  .install-tip .tip-ico { flex-shrink: 0; font-size: 14px; line-height: 1; }
+  .install-tip b { color: var(--text); font-weight: 700; }
+
+  .card {
+    background: var(--card);
+    border-radius: var(--radius-card);
+    padding: 18px;
+    min-width: 0;
+  }
+
+  /* Filter tabs */
+  .tabs {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab {
+    flex: 0 0 auto;
+    min-height: 44px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--fill);
+    color: var(--quiet);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 120ms ease-out, background 150ms ease-out, color 150ms ease-out;
+  }
+  .tab:active { transform: scale(.96); }
+  .tab[aria-pressed="true"] {
+    background: var(--key);
+    color: var(--on-key);
+  }
+
+  /* Hero KPI */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  @media (min-width: 680px) {
+    .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+  .kpi {
+    background: var(--fill);
+    border-radius: var(--radius-inner);
+    padding: 14px;
+    min-width: 0;
+  }
+  .kpi-label {
+    font-size: 12px;
+    color: var(--quiet);
+    margin-bottom: 6px;
+  }
+  .kpi-val {
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+  }
+  .kpi-unit {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--quiet);
+    margin-left: 2px;
+  }
+  .kpi-note {
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--quiet);
+  }
+
+  /* Section header */
+  .sec-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .sec-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .sec-meta {
+    font-size: 12px;
+    color: var(--quiet);
+    text-align: right;
+  }
+
+  /* Quick links */
+  .quick-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .qlink {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: var(--radius-inner);
+    background: var(--fill);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: transform 120ms ease-out;
+  }
+  .qlink:active { transform: scale(.97); }
+  .qlink .arr { color: var(--faint); font-weight: 500; }
+
+  /* Campaign cards */
+  .media-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  @media (min-width: 720px) {
+    .media-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .item {
+    background: var(--fill);
+    border-radius: var(--radius-inner);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .item-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .item-name {
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+  .item-sub {
+    font-size: 12px;
+    color: var(--quiet);
+    margin-top: 2px;
+  }
+  .badge {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .badge.on { background: var(--green-bg); color: var(--green); }
+  .badge.wait { background: var(--amber-bg); color: var(--amber); }
+  .badge.off { background: var(--card); color: var(--quiet); }
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .m {
+    min-width: 0;
+  }
+  .m-k {
+    font-size: 11px;
+    color: var(--quiet);
+  }
+  .m-v {
+    font-size: 14px;
+    font-weight: 700;
+    margin-top: 2px;
+  }
+  .bar-track {
+    height: 6px;
+    border-radius: 999px;
+    background: var(--card);
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--key);
+  }
+  .item-foot {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--quiet);
+  }
+  .item-foot span:last-child { flex-shrink: 0; text-align: right; }
+
+  /* Integration / readiness status */
+  .status-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .status-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: var(--fill);
+    border-radius: var(--radius-inner);
+    padding: 12px 14px;
+  }
+  .status-main { min-width: 0; }
+  .status-name {
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+  .status-note {
+    font-size: 12px;
+    color: var(--quiet);
+    margin-top: 2px;
+    line-height: 1.4;
+  }
+
+  /* GA4 conversions */
+  .conv-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .conv-item {
+    background: var(--fill);
+    border-radius: var(--radius-inner);
+    padding: 14px 12px;
+    text-align: left;
+    min-width: 0;
+  }
+  .conv-val {
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.15;
+  }
+  .conv-label {
+    font-size: 12px;
+    color: var(--quiet);
+    margin-top: 4px;
+  }
+  .conv-sub {
+    font-size: 11px;
+    color: var(--faint);
+    margin-top: 4px;
+    line-height: 1.35;
+  }
+
+  .footnote {
+    font-size: 12px;
+    color: var(--quiet);
+    line-height: 1.55;
+    padding: 0 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .footnote p { margin: 0; }
+  .footnote strong { color: var(--text); font-weight: 600; }
+  .privacy {
+    background: var(--fill);
+    border-radius: var(--radius-inner);
+    padding: 10px 12px;
+  }
+
+  footer.biz {
+    font-size: 11.5px;
+    color: var(--faint);
+    line-height: 1.6;
+    padding: 4px 4px 0;
+    text-align: center;
+  }
+  footer.biz a { color: var(--quiet); text-decoration: none; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="brand">
+        <img class="brand-mark" src="icon-192.png?v=2" alt="" width="22" height="22">
+        <span class="brand-name">RIVER</span>
+      </div>
+      <h1>리버 4매체 광고 현황판</h1>
+      <div class="sub">GA4 G-NEGXT63QYY · 기준 2026-12-24 13:16</div>
+    </div>
+    <div class="header-actions">
+      <button class="btn-refresh" type="button" id="reloadBtn">↻ 새로고침</button>
+      <button class="btn-install hidden" type="button" id="installBtn">앱으로 설치</button>
+    </div>
+  </header>
+
+  <div class="install-tip" role="note">
+    <span class="tip-ico" aria-hidden="true">📲</span>
+    <span>크롬 오른쪽 위 <b>⋮</b> → <b>홈 화면에 추가</b>를 누르면 앱처럼 바로 열립니다</span>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="현장 필터">
+    <button class="tab" type="button" data-filter="all" aria-pressed="true">전체</button>
+    <button class="tab" type="button" data-filter="yangyang" aria-pressed="false">양양 8,665평</button>
+    <button class="tab" type="button" data-filter="hyangnam" aria-pressed="false">향남 롯데캐슬</button>
+  </div>
+
+  <section class="card" aria-label="합산 요약">
+    <div class="kpi-grid" id="kpiGrid"></div>
+  </section>
+
+  <section class="card" aria-label="빠른 이동">
+    <div class="sec-head">
+      <h2 class="sec-title">빠른 이동</h2>
+      <span class="sec-meta">공개 페이지</span>
+    </div>
+    <div class="quick-links">
+      <a class="qlink" href="https://riverkr.co.kr/yangyang/">양양 랜딩 <span class="arr" aria-hidden="true">→</span></a>
+      <a class="qlink" href="https://riverkr.co.kr/hyangnam-m/">향남 직통 <span class="arr" aria-hidden="true">→</span></a>
+      <a class="qlink" href="https://riverkr.co.kr/">리버 홈페이지 <span class="arr" aria-hidden="true">→</span></a>
+      <a class="qlink" href="#ga4">GA4 요약 <span class="arr" aria-hidden="true">↓</span></a>
+      <a class="qlink" href="https://riverkr.co.kr/yangyang/feasibility-summary.pdf">수지표 2p PDF <span class="arr" aria-hidden="true">→</span></a>
+    </div>
+  </section>
+
+  <section class="card" aria-label="매체별 성과">
+    <div class="sec-head">
+      <h2 class="sec-title">매체별 집행 현황</h2>
+      <span class="sec-meta" id="mediaCount"></span>
+    </div>
+    <div class="media-grid" id="mediaGrid"></div>
+  </section>
+
+  <section class="card" aria-label="연동 및 준비 현황">
+    <div class="sec-head">
+      <h2 class="sec-title">연동 · 준비 현황</h2>
+      <span class="sec-meta">2026-12-24 기준</span>
+    </div>
+    <div class="status-list">
+      <div class="status-row">
+        <div class="status-main">
+          <div class="status-name">네이버 GFA</div>
+          <div class="status-note">향남 비즈채널 · 푸터 사업자 정보 반영 후 소명 제출 (12-24 12:31 재검토)</div>
+        </div>
+        <span class="badge wait"><span class="dot"></span>검토 중</span>
+      </div>
+      <div class="status-row">
+        <div class="status-main">
+          <div class="status-name">김성준 팀장 3매체</div>
+          <div class="status-note">카카오 · 당근 2매체 승인 완료 · 집행 개시 대기</div>
+        </div>
+        <span class="badge off"><span class="dot"></span>승인 · OFF 대기</span>
+      </div>
+      <div class="status-row">
+        <div class="status-main">
+          <div class="status-name">GA4 전환 측정</div>
+          <div class="status-note">주요 이벤트 3종 연동 — 전화 클릭 · 수지표 다운 · 문자 클릭</div>
+        </div>
+        <span class="badge on"><span class="dot"></span>연동 중</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" id="ga4" aria-label="GA4 전환 현황">
+    <div class="sec-head">
+      <h2 class="sec-title">GA4 핵심 전환</h2>
+      <span class="sec-meta">12-23 11:51 점검 기준</span>
+    </div>
+    <div class="conv-grid">
+      <div class="conv-item">
+        <div class="conv-val">10<span class="kpi-unit">건</span></div>
+        <div class="conv-label">전화 클릭</div>
+        <div class="conv-sub">7명 (카카오 양양 9 · 직접 1)</div>
+      </div>
+      <div class="conv-item">
+        <div class="conv-val">37<span class="kpi-unit">건</span></div>
+        <div class="conv-label">수지표 다운</div>
+        <div class="conv-sub">전문가모드 1명 반복 35건 포함</div>
+      </div>
+      <div class="conv-item">
+        <div class="conv-val">—</div>
+        <div class="conv-label">문자 클릭</div>
+        <div class="conv-sub">12-23 배포 · 집계 시작</div>
+      </div>
+    </div>
+  </section>
+
+  <div class="footnote">
+    <p>각 매체 숫자는 마지막으로 화면에서 직접 확인한 시각 기준입니다. 자동 업데이트 API가 없는 매체는 피클 앱 <strong>리버 광고 현황판</strong>의 <strong>최신화 요청</strong>으로 갱신됩니다.</p>
+    <p>향남 새 소재 48시간 비교 점검은 <strong>2026-12-25 18:00 예정</strong>입니다.</p>
+    <p class="privacy">보안을 위해 내부 계정 번호·잔액은 제외되어 있습니다. 상세 잔액은 피클 앱 현황판에서 확인하세요.</p>
+  </div>
+
+  <footer class="biz">
+    리버 (RIVER) · 대표 노명수 · 사업자등록번호 740-55-01034 · <a href="tel:01031440016">010-3144-0016</a> · <a href="https://riverkr.co.kr/">riverkr.co.kr</a>
+  </footer>
+</div>
+
+<script>
+const CAMPAIGNS = [
+  {
+    id: 'kakao-yy',
+    site: 'yangyang',
+    media: '카카오모먼트',
+    name: '양양 8,665평',
+    status: 'on',
+    statusLabel: '집행 중',
+    impressions: 90545,
+    clicks: 480,
+    ctr: '0.53%',
+    cpc: 25,
+    note: '도달 37,799명 · 12-28 종료',
+    updated: '12-23 11:18 기준'
+  },
+  {
+    id: 'daangn-pro-yy',
+    site: 'yangyang',
+    media: '당근 전문가모드',
+    name: '양양 3D 투어 영상',
+    status: 'on',
+    statusLabel: '운영 중',
+    impressions: 3019,
+    clicks: 71,
+    ctr: '2.36%',
+    cpc: 166,
+    note: '도달 2,705명 · 클릭률 1위',
+    updated: '12-23 11:09 기준'
+  },
+  {
+    id: 'daangn-lite-yy',
+    site: 'yangyang',
+    media: '당근 간편모드',
+    name: '양양 웹사이트 #10',
+    status: 'on',
+    statusLabel: '광고 중',
+    impressions: 4461,
+    clicks: 51,
+    ctr: '1.15%',
+    cpc: 195,
+    note: '새 썸네일 반영 완료',
+    updated: '12-23 15:39 기준'
+  },
+  {
+    id: 'meta-yy',
+    site: 'yangyang',
+    media: '메타 (FB·IG)',
+    name: '양양 8,665평 1×1',
+    status: 'on',
+    statusLabel: '활동 중',
+    impressions: 0,
+    clicks: 0,
+    ctr: '—',
+    cpc: 0,
+    note: '서울·강릉·양양 +40km · 25~64세',
+    updated: '12-24 13:16 신규 ON'
+  },
+  {
+    id: 'daangn-lite-hm',
+    site: 'hyangnam',
+    media: '당근 간편모드',
+    name: '향남 직통 랜딩',
+    status: 'on',
+    statusLabel: '광고 중',
+    impressions: 3510,
+    clicks: 15,
+    ctr: '0.43%',
+    cpc: 430,
+    note: '새 1:1 소재 · 12/25 18:00 비교 점검',
+    updated: '12-23 17:40 교체 반영'
+  },
+  {
+    id: 'meta-hm',
+    site: 'hyangnam',
+    media: '메타 (FB·IG)',
+    name: '향남 직통 1×1 (초안)',
+    status: 'off',
+    statusLabel: '임시 저장',
+    impressions: 0,
+    clicks: 0,
+    ctr: '—',
+    cpc: 0,
+    note: '향남 랜딩 보강 후 게시 예정',
+    updated: '12-24 13:16 기준'
+  },
+  {
+    id: 'naver-gfa-hm',
+    site: 'hyangnam',
+    media: '네이버 GFA',
+    name: '향남 비즈채널',
+    status: 'wait',
+    statusLabel: '검토 중',
+    impressions: 0,
+    clicks: 0,
+    ctr: '—',
+    cpc: 0,
+    note: '푸터 사업자 정보 반영 · 소명 제출',
+    updated: '12-24 12:31 재검토'
+  },
+  {
+    id: 'team-3-hm',
+    site: 'hyangnam',
+    media: '카카오 · 당근(2)',
+    name: '향남 김성준 팀장 3매체',
+    status: 'off',
+    statusLabel: '승인 · OFF 대기',
+    impressions: 0,
+    clicks: 0,
+    ctr: '—',
+    cpc: 0,
+    note: '승인 완료 · 집행 개시 대기',
+    updated: '12-23 기준'
+  }
+];
+
+function fmt(n) {
+  return n.toLocaleString('ko-KR');
+}
+
+function render(filter) {
+  const rows = filter === 'all' ? CAMPAIGNS : CAMPAIGNS.filter(c => c.site === filter);
+  const sumImp = rows.reduce((a, b) => a + b.impressions, 0);
+  const sumClk = rows.reduce((a, b) => a + b.clicks, 0);
+  const liveCnt = rows.filter(c => c.status === 'on').length;
+  const avgCtr = sumImp > 0 ? ((sumClk / sumImp) * 100).toFixed(2) + '%' : '—';
+  let cpcWeighted = 0, cpcClicks = 0;
+  rows.forEach(c => {
+    if (c.clicks > 0 && c.cpc > 0) { cpcWeighted += c.clicks * c.cpc; cpcClicks += c.clicks; }
+  });
+  const avgCpc = cpcClicks > 0 ? fmt(Math.round(cpcWeighted / cpcClicks)) + '원' : '—';
+
+  document.getElementById('kpiGrid').innerHTML = `
+    <div class="kpi">
+      <div class="kpi-label">현재 ON</div>
+      <div class="kpi-val">${liveCnt}<span class="kpi-unit">개</span></div>
+      <div class="kpi-note">전체 ${rows.length}개 캠페인</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">누적 노출</div>
+      <div class="kpi-val">${fmt(sumImp)}<span class="kpi-unit">회</span></div>
+      <div class="kpi-note">평균 CTR ${avgCtr}</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">누적 클릭</div>
+      <div class="kpi-val">${fmt(sumClk)}<span class="kpi-unit">회</span></div>
+      <div class="kpi-note">${filter === 'all' ? '4매체 합산' : '선택 현장 합산'}</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">평균 CPC</div>
+      <div class="kpi-val">${avgCpc.replace('원', '')}${avgCpc === '—' ? '' : '<span class="kpi-unit">원</span>'}</div>
+      <div class="kpi-note">클릭 1회당 평균</div>
+    </div>
+  `;
+
+  document.getElementById('mediaCount').textContent = `${rows.length}개 항목`;
+
+  document.getElementById('mediaGrid').innerHTML = rows.map(c => {
+    const pct = c.impressions > 0 && c.ctr.endsWith('%')
+      ? Math.min(100, (parseFloat(c.ctr) / 2.5) * 100)
+      : 0;
+    return `
+      <div class="item">
+        <div class="item-top">
+          <div>
+            <div class="item-name">${c.media}</div>
+            <div class="item-sub">${c.name}</div>
+          </div>
+          <span class="badge ${c.status}"><span class="dot"></span>${c.statusLabel}</span>
+        </div>
+        <div class="metrics">
+          <div class="m"><div class="m-k">노출</div><div class="m-v">${c.impressions > 0 ? fmt(c.impressions) : '—'}</div></div>
+          <div class="m"><div class="m-k">클릭</div><div class="m-v">${c.clicks > 0 ? fmt(c.clicks) : '—'}</div></div>
+          <div class="m"><div class="m-k">CTR</div><div class="m-v">${c.ctr}</div></div>
+          <div class="m"><div class="m-k">CPC</div><div class="m-v">${c.cpc > 0 ? fmt(c.cpc) + '원' : '—'}</div></div>
+        </div>
+        <div class="bar-track" aria-hidden="true"><div class="bar-fill" style="width:${pct}%"></div></div>
+        <div class="item-foot">
+          <span>${c.note}</span>
+          <span>${c.updated}</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+const buttons = document.querySelectorAll('.tab');
+let active = 'all';
+try { active = sessionStorage.getItem('river-ad-tab') || 'all'; } catch (e) {}
+if (!['all', 'yangyang', 'hyangnam'].includes(active)) active = 'all';
+function setFilter(f) {
+  active = f;
+  try { sessionStorage.setItem('river-ad-tab', f); } catch (e) {}
+  buttons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.filter === f)));
+  render(f);
+}
+buttons.forEach(b => b.addEventListener('click', () => setFilter(b.dataset.filter)));
+setFilter(active);
+
+document.getElementById('reloadBtn').addEventListener('click', () => location.reload());
+
+/* PWA: install prompt + service worker */
+let deferredPrompt = null;
+const installBtn = document.getElementById('installBtn');
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  installBtn.classList.remove('hidden');
+});
+installBtn.addEventListener('click', async () => {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  try { await deferredPrompt.userChoice; } catch (e) {}
+  deferredPrompt = null;
+  installBtn.classList.add('hidden');
+});
+window.addEventListener('appinstalled', () => installBtn.classList.add('hidden'));
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js', { scope: '/ad-board/' }).catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
