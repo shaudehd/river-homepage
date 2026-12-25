@@ -1,8 +1,10 @@
 /*
- * CHAIN BLAST — Main state machine + input + animation timeline (v0.2)
+ * CHAIN BLAST — Main state machine + input + animation timeline (v0.3)
  * Modes: title -> play -> over (revive / retry)
  * v0.2: drag predictive preview, first-game interactive finger tutorial,
  * STAGE goal bar + celebration, always-on rule badges + help popup.
+ * v0.3: coin wallet + flying coin pop, skin shop (4 themes, live re-skin),
+ * achievement badges + toasts, date-seeded daily missions with [받기] claim.
  */
 (function () {
   'use strict';
@@ -13,6 +15,7 @@
 
   var BEST_KEY = 'chain-blast:best';
   var TUTORIAL_KEY = 'chain-blast:tutorial-done';
+  var PROFILE_KEY = 'chain-blast:profile';
   var SEASON_URL = 'data/seasons/s01-neon-tokyo.json';
 
   var canvas, appEl, scoreEl, bestEl, comboBadge, feverFill, feverTurnsEl, muteBtn;
@@ -20,10 +23,19 @@
   var titleScreen, playBtn, titleBestEl, gameOverScreen, finalScoreEl, finalBestEl, newBestEl, reviveBtn, retryBtn;
   var finalStageEl, finalStagePctEl, titleHelpBtn;
   var helpBtn, helpScreen, helpCloseBtn, helpTutorialBtn;
+  var coinChip, coinCountEl, titleCoinEl, skinBtn, achBtn, missionBtn, titleSkinBtn, titleAchBtn, titleMissionBtn;
+  var skinScreen, skinList, skinCloseBtn, skinCoinCountEl;
+  var achScreen, achList, achCountEl, achTotalEl, achCloseBtn;
+  var missionScreen, missionList, missionDateEl, missionCloseBtn;
+  var toastLayer, coinLayer;
 
   var renderer = null;
   var season = null;
   var state = null;
+  var profile = null;
+  var activeModal = null; // 'skin' | 'ach' | 'mission' | null
+  var missionNotified = {};
+  var coinBumpTimer = 0;
   var best = 0;
   var isNewBest = false;
   var tutorialDone = false;
@@ -90,6 +102,56 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* v0.3: persistent profile (coins · skins · achievements · daily)     */
+  /* ------------------------------------------------------------------ */
+
+  function loadProfile() {
+    try {
+      var raw = window.localStorage.getItem(PROFILE_KEY);
+      if (raw) return Core.normalizeProfile(JSON.parse(raw), Core.localDateKey());
+    } catch (e) {}
+    return Core.createProfile(Core.localDateKey());
+  }
+
+  function saveProfile() {
+    try { window.localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch (e) {}
+  }
+
+  function ensureDaily() {
+    // returns true when the day rolled over and the daily state was reset
+    var today = Core.localDateKey();
+    if (!profile.daily || profile.daily.date !== today) {
+      profile.daily = Core.createDaily(today);
+      missionNotified = {};
+      saveProfile();
+      return true;
+    }
+    profile.daily = Core.normalizeDaily(profile.daily, today);
+    return false;
+  }
+
+  function currentTheme() {
+    var skin = Core.getSkin(profile && profile.activeSkin);
+    return (skin && skin.theme) || (season && season.theme) || {};
+  }
+
+  function applySkinTheme() {
+    var th = currentTheme();
+    if (renderer) renderer.setTheme(th);
+    var st = document.documentElement.style;
+    if (th.background) st.setProperty('--bg', th.background);
+    if (th.backgroundGlow) st.setProperty('--bg-glow', th.backgroundGlow);
+    if (th.backgroundBottom) st.setProperty('--bg-2', th.backgroundBottom);
+    if (th.accent) st.setProperty('--accent', th.accent);
+    if (th.fever) st.setProperty('--fever', th.fever);
+    if (th.danger) st.setProperty('--danger', th.danger);
+    if (th.text) st.setProperty('--text', th.text);
+    if (th.textDim) st.setProperty('--dim', th.textDim);
+    if (th.palette && th.palette[1]) st.setProperty('--magenta', th.palette[1].base);
+    document.body.setAttribute('data-skin', (profile && profile.activeSkin) || 'neon-tokyo');
+  }
+
+  /* ------------------------------------------------------------------ */
   /* Season loading (offline embedded first, live JSON override on http) */
   /* ------------------------------------------------------------------ */
 
@@ -141,6 +203,8 @@
     stageLabel.textContent = 'STAGE ' + sp.stage;
     stageFill.style.width = sp.pct.toFixed(1) + '%';
     stageTargetEl.textContent = formatScore(Math.min(sp.score, sp.target)) + ' / ' + formatScore(sp.target);
+
+    updateRewardHud();
   }
 
   function updateMuteButton() {
@@ -188,6 +252,7 @@
     titleScreen.classList.remove('hidden');
     gameOverScreen.classList.add('hidden');
     closeHelp();
+    closeModal();
     updateHud();
   }
 
@@ -276,8 +341,8 @@
       renderer.burstAt(pt.x, pt.y, renderer.cellColorHex(cell.color), 10, { speed: 170, size: L.cell * 0.11 });
     }
     var center = renderer.cellCenter(res.area.row + 1, res.area.col + 1);
-    renderer.ringAt(center.x, center.y, { from: L.cell * 0.5, to: L.cell * 3.4, life: 0.5, color: (season.theme && season.theme.fever) || '#ffd43b', width: 5 });
-    renderer.popupAt(center.x, center.y - L.cell, 'REVIVE!', { color: (season.theme && season.theme.fever) || '#ffd43b', size: 34, life: 0.9 });
+    renderer.ringAt(center.x, center.y, { from: L.cell * 0.5, to: L.cell * 3.4, life: 0.5, color: currentTheme().fever || '#ffd43b', width: 5 });
+    renderer.popupAt(center.x, center.y - L.cell, 'REVIVE!', { color: currentTheme().fever || '#ffd43b', size: 34, life: 0.9 });
     Audio.revive();
     Audio.vibrate([0, 20, 40, 20]);
     updateHud();
@@ -302,6 +367,336 @@
     if (helpScreen) helpScreen.classList.add('hidden');
   }
 
+  /* ------------------------------------------------------------------ */
+  /* v0.3: coins · toasts · achievements · daily missions · skin shop     */
+  /* ------------------------------------------------------------------ */
+
+  function setDot(el, on) {
+    if (el) el.classList.toggle('has-dot', !!on);
+  }
+
+  function updateRewardHud() {
+    if (!profile) return;
+    var txt = formatScore(profile.coins || 0);
+    if (coinCountEl) coinCountEl.textContent = txt;
+    if (titleCoinEl) titleCoinEl.textContent = txt;
+    if (skinCoinCountEl) skinCoinCountEl.textContent = txt;
+    ensureDailyQuiet();
+    var claimable = false;
+    var defs = Core.dailyMissions(profile.daily.date);
+    for (var i = 0; i < defs.length; i++) {
+      if (Core.missionState(defs[i], profile.daily).claimable) claimable = true;
+    }
+    setDot(missionBtn, claimable);
+    setDot(titleMissionBtn, claimable);
+    var newAch = !!(profile.newAchievements && profile.newAchievements.length > 0);
+    setDot(achBtn, newAch);
+    setDot(titleAchBtn, newAch);
+    setDot(skinBtn, false);
+    setDot(titleSkinBtn, false);
+  }
+
+  function ensureDailyQuiet() {
+    // date rollover without saving (pure check; ensureDaily() saves)
+    if (!profile) return false;
+    var today = Core.localDateKey();
+    if (!profile.daily || profile.daily.date !== today) {
+      profile.daily = Core.createDaily(today);
+      missionNotified = {};
+      return true;
+    }
+    return false;
+  }
+
+  function pulseCoinBadge() {
+    if (!coinChip) return;
+    coinChip.classList.remove('bump');
+    void coinChip.offsetWidth;
+    coinChip.classList.add('bump');
+    if (coinBumpTimer) window.clearTimeout(coinBumpTimer);
+    coinBumpTimer = window.setTimeout(function () {
+      coinChip.classList.remove('bump');
+      coinBumpTimer = 0;
+    }, 460);
+  }
+
+  function coinTargetPoint() {
+    var el = coinChip || coinCountEl;
+    if (!el) return { x: window.innerWidth / 2, y: 24 };
+    var r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }
+
+  function spawnFlyingCoin(startX, startY, delay) {
+    var tgt = coinTargetPoint();
+    var el = document.createElement('span');
+    el.className = 'coin-fly';
+    var jy0 = (Math.random() - 0.5) * 26;
+    el.style.left = (startX + (Math.random() - 0.5) * 26) + 'px';
+    el.style.top = (startY + jy0) + 'px';
+    coinLayer.appendChild(el);
+    var dx = tgt.x - startX;
+    var dy = tgt.y - startY;
+    var frames;
+    if (el.animate) {
+      frames = [
+        { transform: 'translate(-50%,-50%) scale(0.7) rotate(0deg)', opacity: 0.9 },
+        { transform: 'translate(calc(-50% + ' + (dx * 0.38).toFixed(1) + 'px), calc(-50% + ' + (dy * 0.15 - 34).toFixed(1) + 'px)) scale(1.2) rotate(160deg)', opacity: 1, offset: 0.45 },
+        { transform: 'translate(calc(-50% + ' + dx.toFixed(1) + 'px), calc(-50% + ' + dy.toFixed(1) + 'px)) scale(0.5) rotate(320deg)', opacity: 0.85 }
+      ];
+      var anim = el.animate(frames, { duration: 520, delay: delay || 0, easing: 'cubic-bezier(.3,.1,.25,1)', fill: 'forwards' });
+      anim.onfinish = function () {
+        if (el.parentNode) el.parentNode.removeChild(el);
+        pulseCoinBadge();
+      };
+    } else {
+      window.setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 520 + (delay || 0));
+    }
+  }
+
+  function flyCoinsAt(startX, startY, count) {
+    if (!coinLayer) return;
+    count = Math.max(1, Math.min(8, count || 3));
+    for (var i = 0; i < count; i++) spawnFlyingCoin(startX, startY, i * 50);
+  }
+
+  function flyCoinsFromBoard(px, py, count) {
+    if (!canvas) return;
+    var rect = canvas.getBoundingClientRect();
+    flyCoinsAt(rect.left + px, rect.top + py, count);
+  }
+
+  function addCoins(n) {
+    if (!profile || !n) return;
+    Core.addCoins(profile, n);
+    saveProfile();
+    updateRewardHud();
+  }
+
+  function showToast(icon, title, detail, kind) {
+    if (!toastLayer) return;
+    var el = document.createElement('div');
+    el.className = 'toast' + (kind ? ' toast-' + kind : '');
+    var ic = document.createElement('span');
+    ic.className = 'toast-ico';
+    ic.textContent = icon || '';
+    var body = document.createElement('span');
+    body.className = 'toast-body';
+    var b = document.createElement('b');
+    b.textContent = title || '';
+    var small = document.createElement('small');
+    small.textContent = detail || '';
+    body.appendChild(b);
+    body.appendChild(small);
+    el.appendChild(ic);
+    el.appendChild(body);
+    toastLayer.appendChild(el);
+    while (toastLayer.children.length > 3) toastLayer.removeChild(toastLayer.firstChild);
+    window.setTimeout(function () { el.classList.add('out'); }, 2300);
+    window.setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 2700);
+  }
+
+  function grantAchievements(list) {
+    if (!list || !list.length) return;
+    var L = renderer && renderer.layout;
+    for (var i = 0; i < list.length; i++) {
+      var a = list[i];
+      if (profile.achievements[a.id]) continue;
+      profile.achievements[a.id] = true;
+      if (profile.newAchievements.indexOf(a.id) < 0) profile.newAchievements.push(a.id);
+      Core.addCoins(profile, a.reward);
+      showToast(a.icon, '업적 달성! ' + a.name, '+' + a.reward + ' 코인', 'ach');
+      if (L) flyCoinsFromBoard(L.boardX + L.boardSize / 2, L.boardY + L.boardSize * 0.42, 4);
+    }
+    Audio.achievement();
+    saveProfile();
+    updateRewardHud();
+  }
+
+  function handleProgressRewards(res) {
+    if (!res || !profile) return;
+    ensureDailyQuiet();
+    if (!profile.stats) profile.stats = Core.createStats();
+    Core.applyResultToStats(profile.stats, res);
+    Core.applyResultToDaily(profile.daily, res, state ? state.score : res.totalScore);
+    var defs = Core.dailyMissions(profile.daily.date);
+    for (var m = 0; m < defs.length; m++) {
+      var ms = Core.missionState(defs[m], profile.daily);
+      if (ms.done && !ms.claimed && !missionNotified[defs[m].id]) {
+        missionNotified[defs[m].id] = true;
+        showToast('🎯', '미션 달성!', defs[m].title + ' · [받기]에서 코인 받기', 'mission');
+      }
+    }
+    var unlocked = Core.checkAchievements(profile.stats, profile.achievements);
+    grantAchievements(unlocked);
+    saveProfile();
+    updateRewardHud();
+    if (activeModal === 'ach') renderAchievements();
+    if (activeModal === 'mission') renderMissions();
+  }
+
+  /* --------------------------- modals ---------------------------------- */
+
+  function closeModal() {
+    activeModal = null;
+    if (skinScreen) skinScreen.classList.add('hidden');
+    if (achScreen) achScreen.classList.add('hidden');
+    if (missionScreen) missionScreen.classList.add('hidden');
+  }
+
+  function openModal(name) {
+    if (!profile) return;
+    if (activeModal === name) { closeModal(); return; }
+    closeHelp();
+    selectedSlot = null;
+    ghost = null;
+    drag = null;
+    pointer = null;
+    activeModal = name;
+    if (skinScreen) skinScreen.classList.add('hidden');
+    if (achScreen) achScreen.classList.add('hidden');
+    if (missionScreen) missionScreen.classList.add('hidden');
+    if (name === 'skin' && skinScreen) {
+      skinScreen.classList.remove('hidden');
+      renderSkins();
+    } else if (name === 'ach' && achScreen) {
+      achScreen.classList.remove('hidden');
+      renderAchievements();
+      if (profile.newAchievements && profile.newAchievements.length) {
+        profile.newAchievements = [];
+        saveProfile();
+      }
+    } else if (name === 'mission' && missionScreen) {
+      ensureDailyQuiet();
+      missionScreen.classList.remove('hidden');
+      renderMissions();
+    }
+    updateRewardHud();
+  }
+
+  function renderSkins() {
+    if (!skinList) return;
+    var html = '';
+    for (var i = 0; i < Core.SKINS.length; i++) {
+      var sk = Core.SKINS[i];
+      var owned = Core.isSkinOwned(profile, sk.id);
+      var active = profile.activeSkin === sk.id;
+      var afford = (profile.coins || 0) >= sk.price;
+      var th = sk.theme;
+      var sw = '';
+      for (var p = 0; p < 4; p++) {
+        var c = th.palette[p];
+        sw += '<i style="background:linear-gradient(135deg,' + c.light + ',' + c.base + ' 55%,' + c.dark + ')"></i>';
+      }
+      var act;
+      if (active) act = '<button class="btn skin-act equipped" type="button" disabled>장착 중</button>';
+      else if (owned) act = '<button class="btn btn-primary skin-act" type="button" data-act="equip" data-skin="' + sk.id + '">장착</button>';
+      else act = '<button class="btn btn-gold skin-act' + (afford ? '' : ' locked') + '" type="button" data-act="buy" data-skin="' + sk.id + '">' + sk.price + ' 💰</button>';
+      html += '<div class="skin-card' + (active ? ' active' : '') + '" data-skin="' + sk.id + '">' +
+        '<div class="skin-swatch" style="background:' + th.background + '">' + sw + '</div>' +
+        '<div class="skin-info"><div class="skin-name">' + sk.name + ' <span class="skin-badge">' + sk.badge + '</span></div>' +
+        '<div class="skin-desc">' + sk.desc + '</div></div>' + act + '</div>';
+    }
+    skinList.innerHTML = html;
+  }
+
+  function renderAchievements() {
+    if (!achList) return;
+    var html = '';
+    var unlockedCount = 0;
+    for (var i = 0; i < Core.ACHIEVEMENTS.length; i++) {
+      var a = Core.ACHIEVEMENTS[i];
+      var pr = Core.achievementProgress(a, profile.stats);
+      var un = !!profile.achievements[a.id];
+      if (un) unlockedCount++;
+      html += '<div class="ach-row' + (un ? ' unlocked' : '') + '" data-ach="' + a.id + '">' +
+        '<div class="ach-badge">' + a.icon + '</div>' +
+        '<div class="ach-info"><div class="ach-name">' + a.name + '</div>' +
+        '<div class="ach-desc">' + a.desc + '</div>' +
+        '<div class="mini-track"><i style="width:' + (un ? 100 : pr.pct).toFixed(0) + '%"></i></div>' +
+        '<div class="ach-prog">' + (un ? '달성!' : ('진행 ' + Core.formatInt(pr.value) + ' / ' + Core.formatInt(pr.goal))) + '</div></div>' +
+        '<div class="ach-reward">+' + a.reward + ' 💰<small>' + (un ? '지급 완료' : '보상') + '</small></div></div>';
+    }
+    achList.innerHTML = html;
+    if (achCountEl) achCountEl.textContent = String(unlockedCount);
+    if (achTotalEl) achTotalEl.textContent = String(Core.ACHIEVEMENTS.length);
+  }
+
+  function renderMissions() {
+    if (!missionList) return;
+    ensureDailyQuiet();
+    var defs = Core.dailyMissions(profile.daily.date);
+    if (missionDateEl) missionDateEl.textContent = profile.daily.date;
+    var html = '';
+    for (var i = 0; i < defs.length; i++) {
+      var m = defs[i];
+      var ms = Core.missionState(m, profile.daily);
+      var act;
+      if (ms.claimed) act = '<span class="m-claimed">받음 ✓</span>';
+      else if (ms.claimable) act = '<button class="btn btn-gold mission-act" type="button" data-claim="' + m.type + '">받기 +' + m.reward + '💰</button>';
+      else act = '<button class="btn btn-ghost mission-act wait" type="button" disabled>진행 중</button>';
+      html += '<div class="mission-row' + (ms.claimable ? ' claimable' : (ms.claimed ? ' claimed' : '')) + '" data-mission="' + m.type + '">' +
+        '<div class="mission-ico">' + m.icon + '</div>' +
+        '<div class="mission-info"><div class="mission-title">' + m.title + '</div>' +
+        '<div class="mini-track"><i style="width:' + ms.pct.toFixed(0) + '%"></i></div>' +
+        '<div class="mission-prog-text">' + Core.formatInt(ms.value) + ' / ' + Core.formatInt(ms.goal) + ' ' + m.unit + (ms.claimable ? ' · 달성!' : '') + '</div></div>' +
+        act + '</div>';
+    }
+    missionList.innerHTML = html;
+  }
+
+  function onSkinAction(id) {
+    if (!profile) return;
+    var res = Core.purchaseSkin(profile, id);
+    if (res.ok) {
+      if (res.reason === 'purchased') {
+        Audio.buy();
+        showToast('🎨', '스킨 구매 완료!', res.skin.name + ' 장착 · -' + res.spent + ' 코인', 'skin');
+      } else {
+        Audio.ui();
+        showToast('🎨', '스킨 장착', res.skin.name, 'skin');
+      }
+      saveProfile();
+      applySkinTheme();
+      var unlocked = Core.checkAchievements(profile.stats, profile.achievements);
+      grantAchievements(unlocked);
+      renderSkins();
+      updateRewardHud();
+      if (state && mode === 'play') updateHud();
+    } else if (res.reason === 'insufficient') {
+      Audio.error();
+      showToast('💰', '코인이 부족해요', '필요 ' + res.skin.price + ' · 보유 ' + (profile.coins || 0) + ' · ' + res.missing + '개 부족', 'warn');
+    }
+  }
+
+  function claimMission(type) {
+    if (!profile) return;
+    ensureDailyQuiet();
+    var defs = Core.dailyMissions(profile.daily.date);
+    var m = null;
+    for (var i = 0; i < defs.length; i++) if (defs[i].type === type) m = defs[i];
+    if (!m) return;
+    var ms = Core.missionState(m, profile.daily);
+    if (!ms.claimable) return;
+    profile.daily.claimed[type] = true;
+    profile.stats.missionsClaimed = (profile.stats.missionsClaimed || 0) + 1;
+    Core.addCoins(profile, m.reward);
+    saveProfile();
+    Audio.coin();
+    showToast('🎯', '미션 보상 수령!', m.title + ' · +' + m.reward + ' 코인', 'mission');
+    var btn = document.querySelector('.mission-act[data-claim="' + type + '"]');
+    if (btn) {
+      var r = btn.getBoundingClientRect();
+      flyCoinsAt(r.left + r.width / 2, r.top + r.height / 2, 5);
+    } else {
+      pulseCoinBadge();
+    }
+    var unlocked = Core.checkAchievements(profile.stats, profile.achievements);
+    grantAchievements(unlocked);
+    renderMissions();
+    updateRewardHud();
+  }
+
   function flashStageRow() {
     if (!stageRow) return;
     stageRow.classList.remove('cleared');
@@ -315,7 +710,7 @@
   }
 
   function celebrateStage(res) {
-    var th = season.theme || {};
+    var th = currentTheme();
     var gold = th.fever || '#ffd43b';
     var L = renderer.layout;
     var pal = th.palette || [];
@@ -352,6 +747,15 @@
         color: th.accent || '#00e5ff', size: 22, life: 1.25, rise: 14, delay: 0.32
       });
     }
+    // v0.3: stage clear coin payout + flying coins to the HUD badge
+    if (res.stageCoins > 0) {
+      addCoins(res.stageCoins);
+      flyCoinsFromBoard(cx, cy, Math.min(8, 4 + list.length * 2));
+      Audio.coinBig();
+      renderer.popupAt(cx, cy + L.cell * 1.5, 'COIN +' + res.stageCoins, {
+        color: gold, size: 22, life: 1.2, rise: 16, delay: 0.2
+      });
+    }
     flashStageRow();
     updateHud();
   }
@@ -361,7 +765,7 @@
     tutorialPreview = null;
     tutorialDone = true;
     saveTutorialDone();
-    var th = season.theme || {};
+    var th = currentTheme();
     var gold = th.fever || '#ffd43b';
     var acc = th.accent || '#00e5ff';
     var pal = th.palette || [];
@@ -435,7 +839,7 @@
         var npx = Math.max(Ln.boardX + Ln.cell * 2.4, Math.min(Ln.boardX + Ln.boardSize - Ln.cell * 2.4, tgt.x));
         var npy = Math.max(Ln.boardY + Ln.cell * 1.9, tgt.y - Ln.cell * 0.8);
         renderer.popupAt(npx, npy, '여기에 놓아보세요!', {
-          color: (season.theme && season.theme.fever) || '#ffd43b', size: 20, life: 0.95, rise: 10
+          color: currentTheme().fever || '#ffd43b', size: 20, life: 0.95, rise: 10
         });
         return false;
       }
@@ -466,7 +870,7 @@
     Audio.vibrate(10);
 
     if (res.feverActivated) {
-      var th = season.theme || {};
+      var th = currentTheme();
       var L = renderer.layout;
       var cx = L.boardX + L.boardSize / 2, cy = L.boardY + L.boardSize / 2;
       Audio.fever();
@@ -486,7 +890,7 @@
     var wave = a.waves[k];
     var res = a.result;
     var L = renderer.layout;
-    var th = season.theme || {};
+    var th = currentTheme();
     var gold = th.fever || '#ffd43b';
     var sumX = 0, sumY = 0, n = 0;
 
@@ -518,6 +922,16 @@
 
     a.displayScore += wave.points;
     scoreEl.textContent = formatScore(a.displayScore);
+
+    // v0.3: wave coin payout (line / ENERGY CHAIN / bomb) -> flying coin pop to the HUD badge
+    if (wave.coins > 0) {
+      addCoins(wave.coins);
+      flyCoinsFromBoard(cx, cy, Math.min(6, Math.max(2, Math.round(wave.coins / 2))));
+      Audio.coin();
+      renderer.popupAt(cx, cy + L.cell * 0.78, '+' + wave.coins + ' COIN', {
+        color: gold, size: 17, life: 0.8, rise: 24
+      });
+    }
 
     if (wave.depth === 0) {
       if (wave.kind === 'bomb') {
@@ -588,6 +1002,7 @@
       saveBest(best);
     }
     updateHud();
+    handleProgressRewards(res);
     if (pendingTutorialClear) {
       pendingTutorialClear = false;
       completeTutorial();
@@ -785,16 +1200,17 @@
     if (!lastTs) lastTs = ts;
     var rawDt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
     lastTs = ts;
-    var dt = helpOpen ? 0 : rawDt * timeScale;
+    var paused = helpOpen || activeModal !== null;
+    var dt = paused ? 0 : rawDt * timeScale;
     clock += dt;
 
-    var frozen = helpOpen || clock < hitstopUntil;
+    var frozen = paused || clock < hitstopUntil;
     if (!frozen) {
       renderer.updateFx(dt);
       if (mouseHoverGhostNeedsRefresh) mouseHoverGhostNeedsRefresh = false;
       if (resolving) processAnimation();
     }
-    if (!helpOpen) {
+    if (!paused) {
       if (shake.time < shake.dur) shake.time += dt;
       if (flash.alpha > 0) flash.alpha = Math.max(0, flash.alpha - flash.decay * dt);
       if (pendingGameOverAt && clock >= pendingGameOverAt) {
@@ -834,6 +1250,40 @@
       if (e.target === helpScreen) closeHelp();
     });
 
+    // v0.3: tool buttons (skin shop · achievements · daily missions)
+    function bindTool(btn, name) {
+      if (!btn) return;
+      btn.addEventListener('click', function () {
+        Audio.unlock();
+        Audio.ui();
+        openModal(name);
+      });
+    }
+    bindTool(skinBtn, 'skin');
+    bindTool(titleSkinBtn, 'skin');
+    bindTool(achBtn, 'ach');
+    bindTool(titleAchBtn, 'ach');
+    bindTool(missionBtn, 'mission');
+    bindTool(titleMissionBtn, 'mission');
+    if (skinCloseBtn) skinCloseBtn.addEventListener('click', function () { Audio.ui(); closeModal(); });
+    if (achCloseBtn) achCloseBtn.addEventListener('click', function () { Audio.ui(); closeModal(); });
+    if (missionCloseBtn) missionCloseBtn.addEventListener('click', function () { Audio.ui(); closeModal(); });
+    if (skinScreen) skinScreen.addEventListener('click', function (e) { if (e.target === skinScreen) closeModal(); });
+    if (achScreen) achScreen.addEventListener('click', function (e) { if (e.target === achScreen) closeModal(); });
+    if (missionScreen) missionScreen.addEventListener('click', function (e) { if (e.target === missionScreen) closeModal(); });
+    if (skinList) skinList.addEventListener('click', function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
+      if (!btn) return;
+      Audio.unlock();
+      onSkinAction(btn.getAttribute('data-skin'));
+    });
+    if (missionList) missionList.addEventListener('click', function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest('[data-claim]') : null;
+      if (!btn) return;
+      Audio.unlock();
+      claimMission(btn.getAttribute('data-claim'));
+    });
+
     canvas.addEventListener('pointerdown', onPointerDown);
     canvas.addEventListener('pointermove', onPointerMove);
     canvas.addEventListener('pointerup', onPointerUp);
@@ -849,6 +1299,7 @@
     }
     window.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
+        if (activeModal !== null) { closeModal(); return; }
         if (helpOpen) { closeHelp(); return; }
         selectedSlot = null; ghost = null; drag = null; pointer = null;
       }
@@ -884,12 +1335,39 @@
     helpScreen = document.getElementById('helpScreen');
     helpCloseBtn = document.getElementById('helpCloseBtn');
     helpTutorialBtn = document.getElementById('helpTutorialBtn');
+    coinChip = document.getElementById('coinChip');
+    coinCountEl = document.getElementById('coinCount');
+    titleCoinEl = document.getElementById('titleCoinCount');
+    skinBtn = document.getElementById('skinBtn');
+    achBtn = document.getElementById('achBtn');
+    missionBtn = document.getElementById('missionBtn');
+    titleSkinBtn = document.getElementById('titleSkinBtn');
+    titleAchBtn = document.getElementById('titleAchBtn');
+    titleMissionBtn = document.getElementById('titleMissionBtn');
+    skinScreen = document.getElementById('skinScreen');
+    skinList = document.getElementById('skinList');
+    skinCloseBtn = document.getElementById('skinCloseBtn');
+    skinCoinCountEl = document.getElementById('skinCoinCount');
+    achScreen = document.getElementById('achScreen');
+    achList = document.getElementById('achList');
+    achCountEl = document.getElementById('achCount');
+    achTotalEl = document.getElementById('achTotal');
+    achCloseBtn = document.getElementById('achCloseBtn');
+    missionScreen = document.getElementById('missionScreen');
+    missionList = document.getElementById('missionList');
+    missionDateEl = document.getElementById('missionDate');
+    missionCloseBtn = document.getElementById('missionCloseBtn');
+    toastLayer = document.getElementById('toastLayer');
+    coinLayer = document.getElementById('coinLayer');
 
     tutorialDone = loadTutorialDone();
     forceTutorial = readForceTutorial();
     best = loadBest();
+    profile = loadProfile();
+    ensureDaily();
     buildBackdrop();
     renderer = RendererNS.createRenderer(canvas, season);
+    applySkinTheme();
     renderer.resize();
     bindUI();
     updateMuteButton();
@@ -907,12 +1385,27 @@
       get tutorialPreview() { return tutorialPreview; },
       get tutorialDone() { return tutorialDone; },
       get helpOpen() { return helpOpen; },
+      get activeModal() { return activeModal; },
+      get profile() { return profile; },
       get best() { return best; },
       get clock() { return clock; },
       startGame: startGame,
       startTutorial: function () { startGame({ tutorial: true }); },
       openHelp: openHelp,
       closeHelp: closeHelp,
+      openModal: openModal,
+      closeModal: closeModal,
+      onSkinAction: onSkinAction,
+      claimMission: claimMission,
+      setCoins: function (v) { profile.coins = Math.max(0, Math.floor(Number(v) || 0)); saveProfile(); updateRewardHud(); if (activeModal === 'skin') renderSkins(); },
+      addCoins: function (n) { addCoins(n); },
+      setDaily: function (p) {
+        ensureDaily();
+        if (p) for (var k in p) if (Object.prototype.hasOwnProperty.call(p, k)) profile.daily.progress[k] = p[k];
+        saveProfile(); updateRewardHud();
+        if (activeModal === 'mission') renderMissions();
+      },
+      saveProfile: saveProfile,
       attemptPlace: attemptPlace,
       placeAt: function (slot, r, c) { return attemptPlace(slot, r, c); },
       revive: doRevive,

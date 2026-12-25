@@ -1,5 +1,5 @@
 /*
- * CHAIN BLAST — Procedural Web Audio engine (v0.1)
+ * CHAIN BLAST — Procedural Web Audio engine (v0.3)
  * Zero asset weight: every sound is synthesised with oscillators/noise.
  * No external files, works fully offline.
  */
@@ -179,6 +179,44 @@
       }
       tone({ freq: note(84), dur: 0.5, type: 'sine', gain: 0.11, delay: 0.36 });
       noise({ dur: 0.34, freq: 5200, gain: 0.055, filterType: 'highpass', delay: 0.03 });
+    },
+
+    // v0.3 — coin clink: bright metallic double ping (jingling coin)
+    coin: function () {
+      unlock();
+      tone({ freq: note(88), dur: 0.07, type: 'triangle', gain: 0.085 });
+      tone({ freq: note(95), dur: 0.13, type: 'sine', gain: 0.08, delay: 0.035 });
+      tone({ freq: note(100), dur: 0.1, type: 'sine', gain: 0.045, delay: 0.06 });
+      noise({ dur: 0.06, freq: 7200, gain: 0.032, filterType: 'highpass' });
+    },
+
+    // v0.3 — coin cascade (stage clear / big payout)
+    coinBig: function () {
+      unlock();
+      var seq = [84, 88, 91, 96, 100];
+      for (var i = 0; i < seq.length; i++) {
+        tone({ freq: note(seq[i]), dur: 0.14, type: 'triangle', gain: 0.085, delay: i * 0.045 });
+        tone({ freq: note(seq[i] + 7), dur: 0.12, type: 'sine', gain: 0.05, delay: i * 0.045 + 0.012 });
+      }
+    },
+
+    // v0.3 — achievement unlocked jingle + sparkle
+    achievement: function () {
+      unlock();
+      var seq = [72, 76, 79, 84];
+      for (var i = 0; i < seq.length; i++) {
+        tone({ freq: note(seq[i]), dur: 0.2, type: 'triangle', gain: 0.12, delay: i * 0.06 });
+      }
+      tone({ freq: note(91), dur: 0.42, type: 'sine', gain: 0.09, delay: 0.24 });
+      noise({ dur: 0.22, freq: 6500, gain: 0.04, filterType: 'highpass', delay: 0.02 });
+    },
+
+    // v0.3 — skin purchase / equip confirm
+    buy: function () {
+      unlock();
+      tone({ freq: note(76), dur: 0.12, type: 'triangle', gain: 0.11 });
+      tone({ freq: note(83), dur: 0.16, type: 'triangle', gain: 0.1, delay: 0.07 });
+      tone({ freq: note(88), dur: 0.24, type: 'sine', gain: 0.09, delay: 0.14 });
     },
 
     gameOver: function () {

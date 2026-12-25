@@ -1,9 +1,11 @@
 /*
- * CHAIN BLAST — Core logic (v0.2)
+ * CHAIN BLAST — Core logic (v0.3)
  * Pure game rules: 8x8 board, line clears, ENERGY CHAIN domino clusters,
  * COMBO multiplier, FEVER gauge, smart spawn fairness, revive.
  * v0.2 adds: side-effect-free placement preview (drag predictive highlight),
  * STAGE goal progression with clearing bonus, and the first-game tutorial setup.
+ * v0.3 adds: coin economy (line / chain / stage payouts), block skins catalog,
+ * achievements with progress, and date-seeded daily missions + profile helpers.
  *
  * No DOM, no timers: runs in the browser as window.ChainBlastCore and in
  * tests (QuickJS/Node) via module.exports.
@@ -601,6 +603,7 @@
     var multTotal = comboMultiplier * feverMultiplier;
     var scoreGained = rawScore * multTotal;
 
+    var waveCoinsTotal = 0;
     for (i = 0; i < waves.length; i++) {
       var wv = waves[i];
       var waveRaw = wv.depth === 0
@@ -608,6 +611,16 @@
         : (rules.scorePerCell + rules.chainBonusPerCell) * wv.cells.length;
       wv.rawPoints = waveRaw;
       wv.points = waveRaw * multTotal;
+      // v0.3 coin economy: line / chain waves pay out coins as they detonate
+      var wvCoins = 0;
+      if (wv.depth === 0) {
+        if (wv.kind === 'line' && linesCleared > 0) wvCoins = linesCleared * COIN_RULES.perLine;
+        else if (wv.kind === 'bomb') wvCoins = COIN_RULES.perBomb;
+      } else {
+        wvCoins = COIN_RULES.perChainWave;
+      }
+      wv.coins = wvCoins;
+      waveCoinsTotal += wvCoins;
     }
 
     // ---- Apply state -----------------------------------------------------------
@@ -623,6 +636,7 @@
     // ---- STAGE goal progression (v0.2) ---------------------------------------
     var stagesCleared = [];
     var stageBonus = 0;
+    var stageCoins = 0;
     var stageGuard = 0;
     while (state.score >= stageTargetFor(state.stage || 1, rules) && stageGuard < 60) {
       stageGuard++;
@@ -634,6 +648,7 @@
       state.stage = clearedStage + 1;
       state.score += clearedBonus;
       stageBonus += clearedBonus;
+      stageCoins += COIN_RULES.stageClearPerStage * clearedStage;
     }
     state.tray[trayIndex] = null;
 
@@ -724,6 +739,15 @@
       stagesCleared: stagesCleared,
       stageBonus: stageBonus,
       stageCleared: stagesCleared.length > 0,
+      stageCoins: stageCoins,
+      coinBreakdown: {
+        waves: waveCoinsTotal,
+        lines: waves.length ? (waves[0].kind === 'line' ? linesCleared * COIN_RULES.perLine : (waves[0].kind === 'bomb' ? COIN_RULES.perBomb : 0)) : 0,
+        chain: chainDepth * COIN_RULES.perChainWave,
+        stage: stageCoins,
+        total: waveCoinsTotal + stageCoins
+      },
+      coinsEarned: waveCoinsTotal + stageCoins,
       trayRefilled: trayRefilled,
       gameOver: gameOver,
       turnCount: state.turnCount
@@ -754,6 +778,347 @@
     var span = Math.max(1, target - floor);
     var pct = Math.max(0, Math.min(100, ((score - floor) / span) * 100));
     return { stage: stage, floor: floor, target: target, score: score, pct: pct };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* v0.3 — Coin economy, skins, achievements, daily missions              */
+  /* ------------------------------------------------------------------ */
+
+  var COIN_RULES = {
+    perLine: 5,            // each line cleared in wave 0
+    perChainWave: 6,       // each ENERGY CHAIN wave (depth >= 1)
+    perBomb: 4,            // MEGA BOMB detonation
+    stageClearPerStage: 40 // × cleared stage number
+  };
+
+  // Block themes (skins). theme mirrors the season theme shape plus
+  // surface/boardTop/boardBottom/boardEdge/wellStroke for the renderer.
+  var SKINS = [
+    {
+      id: 'neon-tokyo', name: 'NEON TOKYO', price: 0, badge: '기본 무료',
+      desc: '오리지널 다크 네온 — 시안·마젠타·앰버·에메랄드',
+      theme: {
+        surface: 'neon',
+        background: '#050816', backgroundGlow: '#14265c', backgroundBottom: '#04060f',
+        boardTop: '#0c1330', boardBg: '#0a1024', boardBottom: '#070c1e',
+        boardEdge: 'rgba(90,130,230,0.35)', wellStroke: 'rgba(70,100,190,0.18)',
+        cellBg: '#0e1630', cellStroke: '#1b2a55',
+        text: '#e8f4ff', textDim: '#7d92c4', accent: '#00e5ff', fever: '#ffd43b', danger: '#ff3b6b',
+        palette: [
+          { id: 'cyan', name: 'CYAN', base: '#00e5ff', light: '#b5f8ff', dark: '#006b7d', glow: '#00e5ff' },
+          { id: 'magenta', name: 'MAGENTA', base: '#ff2bd6', light: '#ffb3f1', dark: '#7a0f65', glow: '#ff2bd6' },
+          { id: 'amber', name: 'AMBER', base: '#ffb300', light: '#ffe08a', dark: '#7a5200', glow: '#ffb300' },
+          { id: 'emerald', name: 'EMERALD', base: '#00e08a', light: '#a8ffd9', dark: '#00663e', glow: '#00e08a' }
+        ]
+      }
+    },
+    {
+      id: 'royal-gold', name: 'ROYAL GOLD', price: 200, badge: '블랙 + 골드 메탈릭',
+      desc: '블랙 보드 위에 번쩍이는 골드·루비·플래티넘 메탈릭 블록',
+      theme: {
+        surface: 'metal',
+        background: '#0a0803', backgroundGlow: '#3a2a08', backgroundBottom: '#050302',
+        boardTop: '#171207', boardBg: '#0f0b04', boardBottom: '#060402',
+        boardEdge: 'rgba(255,207,77,0.42)', wellStroke: 'rgba(255,207,77,0.16)',
+        cellBg: '#171106', cellStroke: '#3d2f0e',
+        text: '#fff6dc', textDim: '#bfa768', accent: '#ffd24a', fever: '#ffb300', danger: '#ff5b3a',
+        palette: [
+          { id: 'gold', name: 'GOLD', base: '#f5c23b', light: '#fff1a8', dark: '#7a4d00', glow: '#ffcf4d' },
+          { id: 'ruby', name: 'RUBY', base: '#e2394a', light: '#ff9aa4', dark: '#5e0f18', glow: '#ff4054' },
+          { id: 'platinum', name: 'PLATINUM', base: '#b9c3d6', light: '#f4f8ff', dark: '#3c465c', glow: '#cfd8ea' },
+          { id: 'bronze', name: 'BRONZE', base: '#d9822b', light: '#ffc98a', dark: '#6b3505', glow: '#e88f35' }
+        ]
+      }
+    },
+    {
+      id: 'crystal-ice', name: 'CRYSTAL ICE', price: 400, badge: '빙하 · 에메랄드 크리스털',
+      desc: '영롱한 빙하 블루와 에메랄드 크리스털이 반짝이는 테마',
+      theme: {
+        surface: 'ice',
+        background: '#030a14', backgroundGlow: '#0d4a66', backgroundBottom: '#02060d',
+        boardTop: '#0b2133', boardBg: '#07131f', boardBottom: '#030a12',
+        boardEdge: 'rgba(95,226,255,0.42)', wellStroke: 'rgba(95,226,255,0.18)',
+        cellBg: '#0a1c2b', cellStroke: '#1e4d66',
+        text: '#eafcff', textDim: '#7fb3c9', accent: '#58f0ff', fever: '#9dffe6', danger: '#ff5c8a',
+        palette: [
+          { id: 'glacier', name: 'GLACIER', base: '#4fdcff', light: '#e6fbff', dark: '#0f5673', glow: '#5fe2ff' },
+          { id: 'emerald', name: 'EMERALD', base: '#2fe6a8', light: '#d9fff1', dark: '#0a5a44', glow: '#39f0b2' },
+          { id: 'violet', name: 'VIOLET ICE', base: '#9aa8ff', light: '#eef0ff', dark: '#2e3890', glow: '#a8b4ff' },
+          { id: 'frost', name: 'FROST', base: '#cfe6ff', light: '#ffffff', dark: '#56759c', glow: '#d6ebff' }
+        ]
+      }
+    },
+    {
+      id: 'candy-pop', name: 'CANDY POP', price: 600, badge: '파스텔 · 글로시 캔디',
+      desc: '딸기·버블검·레몬·민트 파스텔 캔디처럼 반짝이는 글로스 블록',
+      theme: {
+        surface: 'candy',
+        background: '#180a1e', backgroundGlow: '#5a2168', backgroundBottom: '#0c0510',
+        boardTop: '#2e1638', boardBg: '#22102b', boardBottom: '#150a1c',
+        boardEdge: 'rgba(255,143,224,0.42)', wellStroke: 'rgba(255,143,224,0.16)',
+        cellBg: '#2c1538', cellStroke: '#5a2d6c',
+        text: '#fff0fb', textDim: '#c79bd8', accent: '#ff7ac8', fever: '#ffe066', danger: '#ff4d6d',
+        palette: [
+          { id: 'strawberry', name: 'STRAWBERRY', base: '#ff5c8a', light: '#ffd3de', dark: '#8a1f3f', glow: '#ff6a96' },
+          { id: 'bubblegum', name: 'BUBBLEGUM', base: '#ff8fe0', light: '#ffe3f8', dark: '#8a2a72', glow: '#ff9ae5' },
+          { id: 'lemon', name: 'LEMON', base: '#ffd93b', light: '#fff5bf', dark: '#8a6a00', glow: '#ffe04f' },
+          { id: 'mint', name: 'MINT', base: '#5fe6c8', light: '#d9fff6', dark: '#1a7a68', glow: '#6ff0d2' }
+        ]
+      }
+    }
+  ];
+
+  function findSkin(id) {
+    for (var i = 0; i < SKINS.length; i++) if (SKINS[i].id === id) return SKINS[i];
+    return null;
+  }
+  function getSkin(id) { return findSkin(id) || SKINS[0]; }
+
+  var ACHIEVEMENTS = [
+    { id: 'first-line', icon: '💥', name: '첫 줄 클리어', desc: '한 줄을 처음으로 터뜨리기', stat: 'linesTotal', goal: 1, reward: 20 },
+    { id: 'first-chain', icon: '🔗', name: '첫 연쇄', desc: 'ENERGY CHAIN 1회 발동', stat: 'chainWaves', goal: 1, reward: 30 },
+    { id: 'chain-2', icon: '⚡', name: '2단 연쇄', desc: '연쇄 깊이 2단계 달성', stat: 'maxChainDepth', goal: 2, reward: 50 },
+    { id: 'combo-4', icon: '🔥', name: '콤보 ×4', desc: 'COMBO ×4 달성', stat: 'maxComboMult', goal: 4, reward: 60 },
+    { id: 'first-fever', icon: '🌟', name: 'FEVER 발동', desc: 'FEVER 모드 처음 발동', stat: 'feverCount', goal: 1, reward: 60 },
+    { id: 'stage-2', icon: '🚀', name: 'STAGE 2 돌파', desc: 'STAGE 1 목표를 돌파해 STAGE 2 도달', stat: 'stageReached', goal: 2, reward: 40 },
+    { id: 'stage-5', icon: '👑', name: 'STAGE 5 돌파', desc: 'STAGE 5 도달', stat: 'stageReached', goal: 5, reward: 100 },
+    { id: 'first-skin', icon: '🎨', name: '첫 스킨 구매', desc: '스킨을 처음 구매하기', stat: 'skinsPurchased', goal: 1, reward: 40 },
+    { id: 'first-mission', icon: '🎯', name: '첫 미션 클리어', desc: '오늘의 미션 보상을 받기', stat: 'missionsClaimed', goal: 1, reward: 30 }
+  ];
+
+  function findAchievement(id) {
+    for (var i = 0; i < ACHIEVEMENTS.length; i++) if (ACHIEVEMENTS[i].id === id) return ACHIEVEMENTS[i];
+    return null;
+  }
+
+  function createStats() {
+    return {
+      linesTotal: 0, chainWaves: 0, maxChainDepth: 0, maxComboMult: 0,
+      feverCount: 0, stageReached: 1, skinsPurchased: 0, missionsClaimed: 0, bestScore: 0
+    };
+  }
+
+  function applyResultToStats(stats, res) {
+    if (!stats || !res) return stats;
+    var base = createStats();
+    for (var k in base) if (typeof stats[k] !== 'number' || !isFinite(stats[k])) stats[k] = base[k];
+    stats.linesTotal += res.linesCleared || 0;
+    stats.chainWaves += res.chainDepth || 0;
+    if ((res.chainDepth || 0) > stats.maxChainDepth) stats.maxChainDepth = res.chainDepth || 0;
+    if ((res.comboMultiplier || 1) > stats.maxComboMult) stats.maxComboMult = res.comboMultiplier || 1;
+    if (res.feverActivated) stats.feverCount += 1;
+    if ((res.stage || 1) > stats.stageReached) stats.stageReached = res.stage;
+    if ((res.totalScore || 0) > stats.bestScore) stats.bestScore = res.totalScore;
+    return stats;
+  }
+
+  function achievementProgress(ach, stats) {
+    var v = (stats && typeof stats[ach.stat] === 'number') ? stats[ach.stat] : 0;
+    var pct = Math.max(0, Math.min(100, (v / ach.goal) * 100));
+    return { value: Math.min(v, ach.goal), raw: v, goal: ach.goal, pct: pct, done: v >= ach.goal };
+  }
+
+  function checkAchievements(stats, unlocked) {
+    var out = [];
+    for (var i = 0; i < ACHIEVEMENTS.length; i++) {
+      var a = ACHIEVEMENTS[i];
+      if (unlocked && unlocked[a.id]) continue;
+      if (achievementProgress(a, stats).done) out.push(a);
+    }
+    return out;
+  }
+
+  /* ---------------------------- Daily missions ---------------------------- */
+
+  function pad2(n) { return n < 10 ? '0' + n : String(n); }
+
+  function localDateKey(d) {
+    d = d || new Date();
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+
+  function hashDateKey(key) {
+    var h = 2166136261 >>> 0;
+    key = String(key);
+    for (var i = 0; i < key.length; i++) {
+      h ^= key.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h >>> 0;
+  }
+
+  function formatInt(n) {
+    var s = String(Math.floor(Number(n) || 0));
+    var neg = s.charAt(0) === '-';
+    if (neg) s = s.slice(1);
+    s = s.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return neg ? '-' + s : s;
+  }
+
+  var MISSION_POOLS = {
+    lines: [4, 5, 6],
+    chain: [2, 3, 4],
+    score: [1200, 1500, 2000]
+  };
+  var MISSION_REWARDS = { lines: 40, chain: 40, score: 50 };
+
+  function dailyMissions(dateKey) {
+    var key = String(dateKey || '');
+    var rng = mulberry32(hashDateKey(key + '|missions-v1'));
+    var linesGoal = MISSION_POOLS.lines[Math.floor(rng() * MISSION_POOLS.lines.length)];
+    var chainGoal = MISSION_POOLS.chain[Math.floor(rng() * MISSION_POOLS.chain.length)];
+    var scoreGoal = MISSION_POOLS.score[Math.floor(rng() * MISSION_POOLS.score.length)];
+    return [
+      { id: key + ':lines', type: 'lines', icon: '💥', title: '오늘 ' + linesGoal + '줄 클리어', goal: linesGoal, reward: MISSION_REWARDS.lines, unit: '줄' },
+      { id: key + ':chain', type: 'chain', icon: '🔗', title: '오늘 연쇄 ' + chainGoal + '회', goal: chainGoal, reward: MISSION_REWARDS.chain, unit: '회' },
+      { id: key + ':score', type: 'score', icon: '⭐', title: '오늘 점수 ' + formatInt(scoreGoal) + '점 달성', goal: scoreGoal, reward: MISSION_REWARDS.score, unit: '점' }
+    ];
+  }
+
+  function createDaily(dateKey) {
+    return {
+      date: dateKey || localDateKey(),
+      progress: { lines: 0, chain: 0, score: 0 },
+      claimed: { lines: false, chain: false, score: false }
+    };
+  }
+
+  function normalizeDaily(daily, dateKey) {
+    var dk = dateKey || localDateKey();
+    if (!daily || typeof daily !== 'object' || daily.date !== dk || !daily.progress || !daily.claimed) {
+      return createDaily(dk);
+    }
+    var out = createDaily(dk);
+    var k;
+    for (k in out.progress) {
+      var pv = daily.progress[k];
+      if (typeof pv === 'number' && isFinite(pv) && pv >= 0) out.progress[k] = pv;
+    }
+    for (k in out.claimed) {
+      if (daily.claimed[k] === true) out.claimed[k] = true;
+    }
+    return out;
+  }
+
+  function applyResultToDaily(daily, res, totalScore) {
+    if (!daily || !daily.progress || !res) return daily;
+    daily.progress.lines = (daily.progress.lines || 0) + (res.linesCleared || 0);
+    daily.progress.chain = (daily.progress.chain || 0) + (res.chainDepth || 0);
+    if ((totalScore || 0) > (daily.progress.score || 0)) daily.progress.score = totalScore || 0;
+    return daily;
+  }
+
+  function missionState(mission, daily) {
+    var value = (daily && daily.progress && typeof daily.progress[mission.type] === 'number') ? daily.progress[mission.type] : 0;
+    var done = value >= mission.goal;
+    var claimed = !!(daily && daily.claimed && daily.claimed[mission.type]);
+    return {
+      value: Math.min(value, mission.goal), raw: value, goal: mission.goal,
+      pct: Math.max(0, Math.min(100, (value / mission.goal) * 100)),
+      done: done, claimed: claimed, claimable: done && !claimed
+    };
+  }
+
+  /* ------------------------------ Profile -------------------------------- */
+
+  function createProfile(dateKey) {
+    return {
+      version: 3,
+      coins: 0,
+      ownedSkins: ['neon-tokyo'],
+      activeSkin: 'neon-tokyo',
+      achievements: {},
+      newAchievements: [],
+      stats: createStats(),
+      daily: createDaily(dateKey || localDateKey()),
+      totals: { coinsEarned: 0 }
+    };
+  }
+
+  function normalizeProfile(raw, dateKey) {
+    var dk = dateKey || localDateKey();
+    var p = createProfile(dk);
+    if (!raw || typeof raw !== 'object') return p;
+    if (typeof raw.coins === 'number' && isFinite(raw.coins) && raw.coins >= 0) p.coins = Math.floor(raw.coins);
+    if (Array.isArray(raw.ownedSkins)) {
+      for (var i = 0; i < raw.ownedSkins.length; i++) {
+        var sid = raw.ownedSkins[i];
+        if (findSkin(sid) && p.ownedSkins.indexOf(sid) < 0) p.ownedSkins.push(sid);
+      }
+    }
+    if (typeof raw.activeSkin === 'string' && p.ownedSkins.indexOf(raw.activeSkin) >= 0) p.activeSkin = raw.activeSkin;
+    if (raw.achievements && typeof raw.achievements === 'object') {
+      for (var k in raw.achievements) if (raw.achievements[k] === true && findAchievement(k)) p.achievements[k] = true;
+    }
+    if (Array.isArray(raw.newAchievements)) {
+      for (var j = 0; j < raw.newAchievements.length; j++) {
+        var nid = raw.newAchievements[j];
+        if (p.achievements[nid] && p.newAchievements.indexOf(nid) < 0) p.newAchievements.push(nid);
+      }
+    }
+    var st = createStats();
+    if (raw.stats && typeof raw.stats === 'object') {
+      for (var sk in st) {
+        if (typeof raw.stats[sk] === 'number' && isFinite(raw.stats[sk]) && raw.stats[sk] >= 0) st[sk] = raw.stats[sk];
+      }
+    }
+    if (st.stageReached < 1) st.stageReached = 1;
+    p.stats = st;
+    p.daily = normalizeDaily(raw.daily, dk);
+    if (raw.totals && typeof raw.totals === 'object' && typeof raw.totals.coinsEarned === 'number' && raw.totals.coinsEarned >= 0) {
+      p.totals.coinsEarned = raw.totals.coinsEarned;
+    }
+    return p;
+  }
+
+  function isSkinOwned(profile, id) {
+    return !!(profile && profile.ownedSkins && profile.ownedSkins.indexOf(id) >= 0);
+  }
+
+  function skinCanBuy(profile, id) {
+    var skin = findSkin(id);
+    if (!skin) return { ok: false, reason: 'unknown_skin', skin: null };
+    if (isSkinOwned(profile, id)) return { ok: false, reason: 'owned', skin: skin };
+    if ((profile.coins || 0) < skin.price) {
+      return { ok: false, reason: 'insufficient', skin: skin, missing: skin.price - (profile.coins || 0) };
+    }
+    return { ok: true, reason: null, skin: skin };
+  }
+
+  function purchaseSkin(profile, id) {
+    var chk = skinCanBuy(profile, id);
+    if (!chk.skin) return chk;
+    if (chk.reason === 'owned') {
+      profile.activeSkin = id;
+      return { ok: true, reason: 'equipped', skin: chk.skin, spent: 0 };
+    }
+    if (chk.reason === 'insufficient') return chk;
+    profile.coins = (profile.coins || 0) - chk.skin.price;
+    if (!profile.ownedSkins) profile.ownedSkins = ['neon-tokyo'];
+    profile.ownedSkins.push(id);
+    profile.activeSkin = id;
+    if (!profile.stats) profile.stats = createStats();
+    profile.stats.skinsPurchased = (profile.stats.skinsPurchased || 0) + 1;
+    return { ok: true, reason: 'purchased', skin: chk.skin, spent: chk.skin.price };
+  }
+
+  function equipSkin(profile, id) {
+    if (!isSkinOwned(profile, id)) return { ok: false, reason: 'not_owned', skin: findSkin(id) };
+    profile.activeSkin = id;
+    return { ok: true, reason: 'equipped', skin: getSkin(id) };
+  }
+
+  function activeSkin(profile) { return getSkin(profile && profile.activeSkin); }
+
+  function addCoins(profile, n) {
+    if (!profile) return 0;
+    var delta = Math.floor(Number(n) || 0);
+    profile.coins = Math.max(0, (profile.coins || 0) + delta);
+    if (delta > 0) {
+      if (!profile.totals) profile.totals = { coinsEarned: 0 };
+      profile.totals.coinsEarned = (profile.totals.coinsEarned || 0) + delta;
+    }
+    return profile.coins;
   }
 
   /* ------------------------------------------------------------------ */
@@ -913,6 +1278,34 @@
     previewPlacement: previewPlacement,
     stageTargetFor: stageTargetFor,
     stageProgress: stageProgress,
+    COIN_RULES: COIN_RULES,
+    SKINS: SKINS,
+    ACHIEVEMENTS: ACHIEVEMENTS,
+    MISSION_POOLS: MISSION_POOLS,
+    MISSION_REWARDS: MISSION_REWARDS,
+    findSkin: findSkin,
+    getSkin: getSkin,
+    findAchievement: findAchievement,
+    createStats: createStats,
+    applyResultToStats: applyResultToStats,
+    achievementProgress: achievementProgress,
+    checkAchievements: checkAchievements,
+    localDateKey: localDateKey,
+    hashDateKey: hashDateKey,
+    formatInt: formatInt,
+    dailyMissions: dailyMissions,
+    createDaily: createDaily,
+    normalizeDaily: normalizeDaily,
+    applyResultToDaily: applyResultToDaily,
+    missionState: missionState,
+    createProfile: createProfile,
+    normalizeProfile: normalizeProfile,
+    isSkinOwned: isSkinOwned,
+    skinCanBuy: skinCanBuy,
+    purchaseSkin: purchaseSkin,
+    equipSkin: equipSkin,
+    activeSkin: activeSkin,
+    addCoins: addCoins,
     TUTORIAL_MOVE: TUTORIAL_MOVE,
     TUTORIAL_ROWS: TUTORIAL_ROWS,
     applyTutorialSetup: applyTutorialSetup,

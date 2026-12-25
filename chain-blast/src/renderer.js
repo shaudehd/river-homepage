@@ -1,10 +1,12 @@
 /*
- * CHAIN BLAST — Canvas 2D renderer (v0.2)
+ * CHAIN BLAST — Canvas 2D renderer (v0.3)
  * Dark neon board, pre-rendered block sprites (glow baked in for 60fps),
  * tray, drag ghost, particles, shockwave rings, score popups, screen shake,
  * hit flash, golden FEVER border.
  * v0.2: predictive placement preview (pulsing full-line glow + ENERGY CHAIN
  * spark rings / connector lines) and the first-game animated finger guide.
+ * v0.3: skin themes — setTheme() swaps board/background/palette live and
+ * surface-aware block art (neon / metal / ice / candy).
  */
 (function (root) {
   'use strict';
@@ -26,23 +28,140 @@
     g.closePath();
   }
 
-  function drawBlockTile(g, x, y, size, pal, alpha) {
+  function drawBlockTile(g, x, y, size, pal, alpha, surface) {
     var m = size * 0.055;
     var x0 = x + m, y0 = y + m, w = size - m * 2, h = w;
     var r = size * 0.21;
+    if (surface === 'metal') r = size * 0.15;
+    else if (surface === 'ice') r = size * 0.16;
+    else if (surface === 'candy') r = size * 0.30;
     var a = alpha == null ? 1 : alpha;
     g.save();
     g.globalAlpha = a;
     g.shadowColor = pal.glow || pal.base;
-    g.shadowBlur = size * 0.30;
+    g.shadowBlur = size * (surface === 'candy' ? 0.24 : 0.30);
     roundRectPath(g, x0, y0, w, h, r);
     var grd = g.createLinearGradient(x0, y0, x0 + w, y0 + h);
-    grd.addColorStop(0, pal.light || pal.base);
-    grd.addColorStop(0.42, pal.base);
-    grd.addColorStop(1, pal.dark || pal.base);
+    if (surface === 'metal') {
+      grd.addColorStop(0, pal.light || pal.base);
+      grd.addColorStop(0.28, pal.base);
+      grd.addColorStop(0.60, pal.dark || pal.base);
+      grd.addColorStop(0.78, pal.base);
+      grd.addColorStop(1, pal.dark || pal.base);
+    } else if (surface === 'ice') {
+      grd.addColorStop(0, '#ffffff');
+      grd.addColorStop(0.22, pal.light || pal.base);
+      grd.addColorStop(0.6, pal.base);
+      grd.addColorStop(1, pal.dark || pal.base);
+    } else if (surface === 'candy') {
+      grd.addColorStop(0, pal.light || pal.base);
+      grd.addColorStop(0.48, pal.base);
+      grd.addColorStop(1, pal.base);
+    } else {
+      grd.addColorStop(0, pal.light || pal.base);
+      grd.addColorStop(0.42, pal.base);
+      grd.addColorStop(1, pal.dark || pal.base);
+    }
     g.fillStyle = grd;
     g.fill();
     g.restore();
+
+    if (surface === 'metal') {
+      g.save();
+      g.globalAlpha = a * 0.95;
+      roundRectPath(g, x0, y0, w, h, r);
+      g.clip();
+      g.translate(x0 + w * 0.5, y0 + h * 0.5);
+      g.rotate(-Math.PI / 4);
+      var band = g.createLinearGradient(0, -w, 0, w);
+      band.addColorStop(0, 'rgba(255,255,255,0)');
+      band.addColorStop(0.40, 'rgba(255,255,255,0.04)');
+      band.addColorStop(0.48, 'rgba(255,255,255,0.45)');
+      band.addColorStop(0.54, 'rgba(255,255,255,0.08)');
+      band.addColorStop(0.64, 'rgba(255,255,255,0.22)');
+      band.addColorStop(0.70, 'rgba(255,255,255,0)');
+      band.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = band;
+      g.fillRect(-w, -w, w * 2, w * 2);
+      g.restore();
+      g.save();
+      g.globalAlpha = a * 0.6;
+      roundRectPath(g, x0 + size * 0.03, y0 + size * 0.03, w - size * 0.06, h - size * 0.06, r * 0.9);
+      g.lineWidth = Math.max(1, size * 0.035);
+      g.strokeStyle = 'rgba(0,0,0,0.5)';
+      g.stroke();
+      g.restore();
+      g.save();
+      g.globalAlpha = a;
+      roundRectPath(g, x0 + size * 0.025, y0 + size * 0.025, w - size * 0.05, h - size * 0.05, r * 0.9);
+      g.lineWidth = Math.max(1, size * 0.03);
+      g.strokeStyle = 'rgba(255,255,255,0.6)';
+      g.stroke();
+      g.restore();
+      return;
+    }
+
+    if (surface === 'ice') {
+      g.save();
+      g.globalAlpha = a * 0.85;
+      roundRectPath(g, x0, y0, w, h, r);
+      g.clip();
+      g.fillStyle = 'rgba(255,255,255,0.30)';
+      g.beginPath();
+      g.moveTo(x0, y0);
+      g.lineTo(x0 + w * 0.62, y0);
+      g.lineTo(x0 + w * 0.18, y0 + h * 0.62);
+      g.lineTo(x0, y0 + h * 0.45);
+      g.closePath();
+      g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.15)';
+      g.beginPath();
+      g.moveTo(x0 + w, y0 + h * 0.55);
+      g.lineTo(x0 + w, y0 + h);
+      g.lineTo(x0 + w * 0.42, y0 + h);
+      g.closePath();
+      g.fill();
+      g.strokeStyle = 'rgba(255,255,255,0.45)';
+      g.lineWidth = Math.max(0.8, size * 0.022);
+      g.beginPath();
+      g.moveTo(x0 + w * 0.18, y0);
+      g.lineTo(x0 + w * 0.50, y0 + h * 0.52);
+      g.lineTo(x0 + w * 0.42, y0 + h);
+      g.moveTo(x0 + w * 0.50, y0 + h * 0.52);
+      g.lineTo(x0 + w, y0 + h * 0.55);
+      g.stroke();
+      g.restore();
+      g.save();
+      g.globalAlpha = a * 0.9;
+      roundRectPath(g, x0 + size * 0.02, y0 + size * 0.02, w - size * 0.04, h - size * 0.04, r * 0.94);
+      g.lineWidth = Math.max(1, size * 0.035);
+      g.strokeStyle = 'rgba(255,255,255,0.68)';
+      g.stroke();
+      g.restore();
+      return;
+    }
+
+    if (surface === 'candy') {
+      g.save();
+      g.globalAlpha = a * 0.9;
+      g.fillStyle = 'rgba(255,255,255,0.60)';
+      g.beginPath();
+      g.ellipse(x0 + w * 0.34, y0 + h * 0.24, w * 0.24, h * 0.12, -0.5, 0, Math.PI * 2);
+      g.fill();
+      g.globalAlpha = a * 0.75;
+      g.beginPath();
+      g.arc(x0 + w * 0.77, y0 + h * 0.75, w * 0.058, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+      g.save();
+      g.globalAlpha = a * 0.8;
+      roundRectPath(g, x0 + size * 0.025, y0 + size * 0.025, w - size * 0.05, h - size * 0.05, r * 0.92);
+      g.lineWidth = Math.max(1, size * 0.04);
+      g.strokeStyle = 'rgba(255,255,255,0.72)';
+      g.stroke();
+      g.restore();
+      return;
+    }
 
     g.save();
     g.globalAlpha = a * 0.85;
@@ -93,7 +212,7 @@
     g.restore();
   }
 
-  function makeSprite(cssSize, pal, dpr, kind) {
+  function makeSprite(cssSize, pal, dpr, kind, surface) {
     var s = Math.max(6, Math.round(cssSize));
     var c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(s * dpr));
@@ -101,7 +220,7 @@
     var g = c.getContext('2d');
     g.scale(c.width / s, c.width / s);
     if (kind === 'bomb') drawBombTile(g, 0, 0, s, 1);
-    else drawBlockTile(g, 0, 0, s, pal, 1);
+    else drawBlockTile(g, 0, 0, s, pal, 1, surface || 'neon');
     return c;
   }
 
@@ -130,13 +249,20 @@
       sprites: { board: [], tray: [], bombBoard: null, bombTray: null }
     };
 
-    function theme() { return (self.season && self.season.theme) || DEFAULT_SEASON.theme; }
+    function theme() { return self.themeOverride || ((self.season && self.season.theme) || DEFAULT_SEASON.theme); }
     function palette() { return theme().palette || DEFAULT_SEASON.theme.palette; }
 
     self.setSeason = function (s) {
       if (s && s.theme) self.season = s;
       rebuildSprites();
     };
+
+    // v0.3 skins: a skin theme overrides the season theme until cleared.
+    self.setTheme = function (t) {
+      self.themeOverride = t || null;
+      rebuildSprites();
+    };
+    self.getTheme = function () { return theme(); };
 
     function cellColorHex(colorIdx) {
       if (colorIdx === 9) return GOLD.base;
@@ -177,10 +303,11 @@
       if (!self.layout) return;
       var dpr = self.layout.dpr;
       var pal = palette();
+      var surface = theme().surface || 'neon';
       var b = [], t = [];
       for (var i = 0; i < 4; i++) {
-        b.push(makeSprite(self.layout.cell, pal[i], dpr));
-        t.push(makeSprite(self.layout.tray.cell, pal[i], dpr));
+        b.push(makeSprite(self.layout.cell, pal[i], dpr, null, surface));
+        t.push(makeSprite(self.layout.tray.cell, pal[i], dpr, null, surface));
       }
       self.sprites.board = b;
       self.sprites.tray = t;
@@ -315,9 +442,9 @@
       ctx.shadowColor = th.accent;
       ctx.shadowBlur = 22;
       var bg = ctx.createLinearGradient(bx, by, bx + bs, by + bs);
-      bg.addColorStop(0, '#0c1330');
+      bg.addColorStop(0, th.boardTop || '#0c1330');
       bg.addColorStop(0.5, th.boardBg);
-      bg.addColorStop(1, '#070c1e');
+      bg.addColorStop(1, th.boardBottom || '#070c1e');
       ctx.fillStyle = bg;
       ctx.fill();
       ctx.restore();
@@ -325,9 +452,49 @@
       ctx.save();
       roundRectPath(ctx, bx - 5, by - 5, bs + 10, bs + 10, 20);
       ctx.lineWidth = 1.5;
-      ctx.strokeStyle = 'rgba(90,130,230,0.35)';
+      ctx.strokeStyle = th.boardEdge || 'rgba(90,130,230,0.35)';
       ctx.stroke();
       ctx.restore();
+
+      // v0.3 skin surface decoration behind the cell wells
+      var surface = th.surface || 'neon';
+      if (surface !== 'neon') {
+        ctx.save();
+        roundRectPath(ctx, bx - 5, by - 5, bs + 10, bs + 10, 20);
+        ctx.clip();
+        var i, fx, fy;
+        if (surface === 'metal') {
+          ctx.globalAlpha = 0.10;
+          ctx.fillStyle = '#ffd24a';
+          ctx.beginPath();
+          ctx.moveTo(bx, by + bs * 0.14); ctx.lineTo(bx + bs * 0.40, by); ctx.lineTo(bx + bs * 0.54, by); ctx.lineTo(bx, by + bs * 0.32); ctx.closePath(); ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(bx + bs, by + bs * 0.60); ctx.lineTo(bx + bs, by + bs * 0.80); ctx.lineTo(bx + bs * 0.24, by + bs); ctx.lineTo(bx + bs * 0.10, by + bs); ctx.closePath(); ctx.fill();
+        } else if (surface === 'ice') {
+          for (i = 0; i < 16; i++) {
+            fx = bx + (((i * 53 + 17) % 89) / 89) * bs;
+            fy = by + (((i * 37 + 11) % 83) / 83) * bs;
+            var tw = 0.5 + 0.5 * Math.sin(scene.time * 1.6 + i * 1.9);
+            ctx.globalAlpha = 0.08 + 0.30 * tw;
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(fx, fy, cell * (0.022 + 0.02 * tw), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (surface === 'candy') {
+          var cp = palette();
+          for (i = 0; i < 22; i++) {
+            fx = bx + (((i * 47 + 13) % 91) / 91) * bs;
+            fy = by + (((i * 61 + 7) % 87) / 87) * bs;
+            ctx.globalAlpha = 0.085;
+            ctx.fillStyle = cp[i % cp.length].light || '#ffffff';
+            ctx.beginPath();
+            ctx.arc(fx, fy, cell * 0.15, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
 
       // cell wells
       var inset = cell * 0.045;
@@ -341,7 +508,7 @@
           ctx.fillStyle = th.cellBg;
           ctx.fill();
           ctx.lineWidth = 1;
-          ctx.strokeStyle = 'rgba(70,100,190,0.18)';
+          ctx.strokeStyle = th.wellStroke || 'rgba(70,100,190,0.18)';
           ctx.stroke();
         }
       }

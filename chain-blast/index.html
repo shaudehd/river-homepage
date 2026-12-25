@@ -8,7 +8,7 @@
   <meta name="description" content="CHAIN BLAST — 8x8 neon combo puzzle with ENERGY CHAIN domino detonations and FEVER mode.">
   <title>CHAIN BLAST</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050816'/%3E%3Crect x='7' y='7' width='23' height='23' rx='6' fill='%2300e5ff'/%3E%3Crect x='34' y='7' width='23' height='23' rx='6' fill='%23ff2bd6'/%3E%3Crect x='7' y='34' width='23' height='23' rx='6' fill='%23ffb300'/%3E%3Crect x='34' y='34' width='23' height='23' rx='6' fill='%2300e08a'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=0.2">
+  <link rel="stylesheet" href="style.css?v=0.3">
 </head>
 <body>
   <div id="app">
@@ -53,6 +53,13 @@
         </div>
       </div>
 
+      <div class="tool-row">
+        <div id="coinChip" class="coin-chip" aria-label="코인 잔액"><span class="coin-ico">💰</span><span id="coinCount">0</span></div>
+        <button id="skinBtn" class="tool-btn" type="button" aria-label="스킨 상점"><span class="tool-ico">🎨</span><span class="tool-lbl">스킨</span></button>
+        <button id="achBtn" class="tool-btn" type="button" aria-label="업적"><span class="tool-ico">🏆</span><span class="tool-lbl">업적</span></button>
+        <button id="missionBtn" class="tool-btn" type="button" aria-label="오늘의 미션"><span class="tool-ico">🎯</span><span class="tool-lbl">미션</span></button>
+      </div>
+
       <div class="rule-row">
         <span class="rule-badge">
           <svg viewBox="0 0 24 12" width="22" height="12" aria-hidden="true"><rect x="0.5" y="2" width="5" height="8" rx="1.5" fill="#00e5ff"/><rect x="6.5" y="2" width="5" height="8" rx="1.5" fill="#ff2bd6"/><rect x="12.5" y="2" width="5" height="8" rx="1.5" fill="#ffb300"/><path d="M18.5 6l2-3.5 1 3 2-1.5-1.2 2 1.7 1.2-2.6-.2.3 2.6L19 6.2z" fill="#ffffff"/></svg>
@@ -80,6 +87,12 @@
         <div class="title-rules">한 줄 = 팡! &nbsp;·&nbsp; 같은 색 3+ = 연쇄!</div>
         <button id="playBtn" class="btn btn-primary btn-play" type="button">PLAY &#9654;</button>
         <div class="best-line">BEST <span id="titleBest">0</span></div>
+        <div class="title-tools">
+          <div class="coin-chip"><span class="coin-ico">💰</span><span id="titleCoinCount">0</span></div>
+          <button id="titleSkinBtn" class="tool-btn" type="button" aria-label="스킨 상점" title="스킨 상점"><span class="tool-ico">🎨</span><span class="tool-lbl">스킨</span></button>
+          <button id="titleAchBtn" class="tool-btn" type="button" aria-label="업적" title="업적"><span class="tool-ico">🏆</span><span class="tool-lbl">업적</span></button>
+          <button id="titleMissionBtn" class="tool-btn" type="button" aria-label="오늘의 미션" title="오늘의 미션"><span class="tool-ico">🎯</span><span class="tool-lbl">미션</span></button>
+        </div>
         <button id="titleHelpBtn" class="title-help-btn" type="button">게임 방법 ?</button>
       </div>
     </div>
@@ -155,12 +168,57 @@
         </div>
       </div>
     </div>
+
+    <!-- v0.3: skin shop / achievements / daily missions -->
+    <div id="skinScreen" class="overlay modal-overlay hidden" role="dialog" aria-modal="true" aria-label="스킨 상점">
+      <div class="modal-wrap">
+        <div class="modal-head">
+          <div class="modal-title">🎨 스킨 상점</div>
+          <div class="coin-chip modal-coin"><span class="coin-ico">💰</span><span id="skinCoinCount">0</span></div>
+        </div>
+        <div class="modal-sub">구매·장착하면 보드·블록·배경 색이 즉시 바뀌고 영구 저장됩니다.</div>
+        <div id="skinList" class="skin-list"></div>
+        <div class="modal-actions">
+          <button id="skinCloseBtn" class="btn btn-small btn-ghost" type="button">닫기</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="achScreen" class="overlay modal-overlay hidden" role="dialog" aria-modal="true" aria-label="업적">
+      <div class="modal-wrap">
+        <div class="modal-head">
+          <div class="modal-title">🏆 업적 배지</div>
+          <div class="modal-count"><span id="achCount">0</span> / <span id="achTotal">9</span> 획득</div>
+        </div>
+        <div id="achList" class="ach-list"></div>
+        <div class="modal-actions">
+          <button id="achCloseBtn" class="btn btn-small btn-ghost" type="button">닫기</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="missionScreen" class="overlay modal-overlay hidden" role="dialog" aria-modal="true" aria-label="오늘의 미션">
+      <div class="modal-wrap">
+        <div class="modal-head">
+          <div class="modal-title">🎯 오늘의 미션</div>
+          <div class="modal-date" id="missionDate">----</div>
+        </div>
+        <div class="modal-sub">매일 자정에 새 미션 3개가 열립니다. 달성 후 [받기]로 코인을 받으세요.</div>
+        <div id="missionList" class="mission-list"></div>
+        <div class="modal-actions">
+          <button id="missionCloseBtn" class="btn btn-small btn-ghost" type="button">닫기</button>
+        </div>
+      </div>
+    </div>
   </div>
 
-  <script src="src/season-data.js?v=0.2"></script>
-  <script src="src/core.js?v=0.2"></script>
-  <script src="src/audio.js?v=0.2"></script>
-  <script src="src/renderer.js?v=0.2"></script>
-  <script src="src/main.js?v=0.2"></script>
+  <div id="toastLayer" class="toast-layer" aria-live="polite"></div>
+  <div id="coinLayer" class="coin-layer" aria-hidden="true"></div>
+
+  <script src="src/season-data.js?v=0.3"></script>
+  <script src="src/core.js?v=0.3"></script>
+  <script src="src/audio.js?v=0.3"></script>
+  <script src="src/renderer.js?v=0.3"></script>
+  <script src="src/main.js?v=0.3"></script>
 </body>
 </html>
