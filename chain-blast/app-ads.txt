@@ -1,0 +1,6 @@
+# CHAIN BLAST — app-ads.txt
+# TODO: Replace with real AdMob publisher ID after account creation
+#
+# (placeholder — no AdMob account exists yet, so no authorized seller line is listed)
+# When the real AdMob publisher ID is issued, add ONE line below and remove this placeholder note:
+#   google.com, pub-<YOUR_REAL_PUBLISHER_ID>, DIRECT, f08c47fec0942fa0

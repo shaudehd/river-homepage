@@ -15,6 +15,11 @@
  * drop + streak>=3 +25% coins, CLUTCH CLEAR badge, MOVES<=4 heartbeat
  * tension (border + critical moves pulse + tickUrgent + chip), combo burst
  * chords and 0.09s hitstop + board zoom pulse on combo>=3 / chain>=2.
+ * v0.6 (release prep): 7-day check-in rewards (KST date, 1/day, 7-day cycle)
+ * with a compact title button + red dot and modal, date-seeded DAILY CHALLENGE
+ * entry card on the chapter map (+120 coins first clear, challenge streak,
+ * practice replays), 30-chapter map, privacy/terms links + 2-step
+ * "모든 데이터 초기화" (data deletion) in the help panel.
  */
 (function () {
   'use strict';
@@ -48,6 +53,11 @@
   // v0.5 elements
   var streakBadgeEl, tensionChipEl, clearStreakBadgeEl, clearStreakBonusEl, clearClutchBadgeEl;
   var chestPanelEl, chestOpenBtn, chestRowEl, chestResultEl, chestOddsEl;
+  // v0.6 elements
+  var clearKickerEl, checkinBtn, titleCheckinBtn, mapCheckinBtn;
+  var checkinScreen, checkinGrid, checkinTotalEl, checkinNoteEl, checkinClaimBtn, checkinCloseBtn;
+  var dailyChallengeCard, dailyChallengeDateEl, dailyChallengeInfoEl, dailyChallengeBadgeEl;
+  var resetDataBtn, resetConfirm, resetConfirmYes, resetConfirmNo;
 
   var renderer = null;
   var season = null;
@@ -415,6 +425,160 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* v0.6: 7-day check-in · daily challenge · data reset                 */
+  /* ------------------------------------------------------------------ */
+
+  function todayKey() { return Core.kstDateKey(); }
+
+  function checkinRewardShort(rw) {
+    if (rw.kind === 'coins') return '+' + rw.amount;
+    if (rw.kind === 'item') return (rw.item === 'hammer' ? '해머' : (rw.item === 'bomb' ? '폭탄' : '셔플')) + '×' + rw.amount;
+    return rw.coins + '💰 + 🔄×' + (rw.items && rw.items.shuffle ? rw.items.shuffle : 1);
+  }
+
+  function renderCheckin() {
+    if (!checkinGrid || !profile) return;
+    var dk = todayKey();
+    var st = Core.checkinStatus(profile, dk);
+    var list = Core.checkinRewards();
+    var html = '';
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i];
+      var cls = '';
+      var badge = '';
+      if (st.claimedToday) {
+        if (r.day <= st.day) { cls = ' done'; if (r.day === st.day) { cls += ' today'; badge = '✓'; } }
+      } else if (r.day < st.nextDay) {
+        cls = ' done'; badge = '✓';
+      } else if (r.day === st.nextDay) {
+        cls = ' current'; badge = r.jackpot ? '★' : '오늘';
+      }
+      html += '<div class="ci-card day' + r.day + cls + (r.jackpot ? ' jackpot' : '') + '" data-day="' + r.day + '">' +
+        '<span class="ci-no">DAY ' + r.day + (r.jackpot ? ' 🏆' : '') + '</span>' +
+        '<span class="ci-ico">' + r.icon + '</span>' +
+        '<span class="ci-reward">' + checkinRewardShort(r) + '</span>' +
+        '<span class="ci-state">' + badge + '</span>' +
+        '</div>';
+    }
+    checkinGrid.innerHTML = html;
+    if (checkinTotalEl) checkinTotalEl.textContent = String(st.total);
+    if (checkinClaimBtn) {
+      if (st.canClaim) {
+        var rw = list[st.nextDay - 1];
+        checkinClaimBtn.disabled = false;
+        checkinClaimBtn.classList.remove('locked');
+        checkinClaimBtn.textContent = 'DAY ' + st.nextDay + ' 출석 체크! (' + rw.label + ')';
+      } else {
+        checkinClaimBtn.disabled = true;
+        checkinClaimBtn.classList.add('locked');
+        checkinClaimBtn.textContent = '오늘 출석 완료 ✓ 내일 또 오세요!';
+      }
+    }
+    if (checkinNoteEl) {
+      checkinNoteEl.textContent = st.claimedToday
+        ? ('오늘 DAY ' + st.day + ' 수령 완료 · 누적 ' + st.total + '일 · 내일 ' + (st.day >= 7 ? 'DAY 1' : 'DAY ' + (st.day + 1)) + ' 보상이 기다려요!')
+        : (st.cycleReset ? '7일 완주! 다음 사이클 DAY 1 보상(+30 코인)부터 다시 시작합니다.' : ('오늘 수령 가능: DAY ' + st.nextDay + ' · ' + list[st.nextDay - 1].label + ' · 누적 ' + st.total + '일'));
+    }
+  }
+
+  function updateCheckinDots() {
+    if (!profile) return;
+    var ready = Core.checkinStatus(profile, todayKey()).canClaim;
+    setDot(checkinBtn, ready);
+    setDot(titleCheckinBtn, ready);
+    setDot(mapCheckinBtn, ready);
+  }
+
+  function claimCheckinToday() {
+    if (!profile) return;
+    var dk = todayKey();
+    var res = Core.claimCheckin(profile, dk);
+    if (!res.ok) {
+      if (res.reason === 'already_claimed') Audio.error();
+      renderCheckin();
+      return;
+    }
+    saveProfile();
+    if (res.jackpot) {
+      Audio.jackpot();
+      Audio.vibrate([0, 30, 40, 30, 40, 90]);
+      flash.color = '#ffd43b';
+      flash.alpha = Math.max(flash.alpha, 0.4);
+      flash.decay = 2.6;
+    } else if (res.coins > 0) {
+      Audio.coinBig();
+      Audio.vibrate(25);
+    } else {
+      Audio.buy();
+      Audio.vibrate(25);
+    }
+    showToast(res.reward.icon, 'DAY ' + res.day + ' 출석 완료!', res.reward.label + ' · 누적 ' + res.total + '일', 'checkin');
+    if (checkinClaimBtn) {
+      var r = checkinClaimBtn.getBoundingClientRect();
+      if (r.width) flyCoinsAt(r.left + r.width / 2, r.top + r.height / 2, res.jackpot ? 8 : 4);
+    }
+    renderCheckin();
+    updateRewardHud();
+    if (state && mode === 'play') updateHud();
+  }
+
+  function renderDailyChallengeCard() {
+    if (!dailyChallengeCard || !profile) return;
+    var key = todayKey();
+    var def = Core.dailyChallenge(key);
+    var st = Core.challengeStatus(profile, key);
+    if (dailyChallengeDateEl) dailyChallengeDateEl.textContent = key;
+    if (dailyChallengeInfoEl) {
+      var objs = [];
+      for (var i = 0; i < def.objectives.length; i++) objs.push(Core.objectiveLabel(def.objectives[i]));
+      var txt = def.board + '×' + def.board + ' · ' + def.moves + ' MOVES · ' + objs.join(' + ') + ' · 첫 클리어 +' + st.reward + '💰';
+      if (st.streak > 0) txt += ' · 🔥 연속 ' + st.streak + '일';
+      dailyChallengeInfoEl.textContent = txt;
+    }
+    if (dailyChallengeBadgeEl) {
+      if (st.clearedToday) {
+        dailyChallengeBadgeEl.textContent = '오늘 클리어 ✓';
+        dailyChallengeBadgeEl.classList.add('done');
+      } else {
+        dailyChallengeBadgeEl.textContent = '도전 ▶';
+        dailyChallengeBadgeEl.classList.remove('done');
+      }
+    }
+    dailyChallengeCard.classList.toggle('cleared', !!st.clearedToday);
+  }
+
+  function startChallenge(dateKey) {
+    closeModal();
+    startGame({ challenge: dateKey || todayKey() });
+  }
+
+  function hideResetConfirm() {
+    if (resetConfirm) resetConfirm.classList.add('hidden');
+  }
+
+  function resetAllData() {
+    // v0.6 data deletion (Play / Apple requirement): clears every game storage key
+    try {
+      window.localStorage.removeItem(PROFILE_KEY);
+      window.localStorage.removeItem(BEST_KEY);
+      window.localStorage.removeItem(TUTORIAL_KEY);
+    } catch (e) {}
+    profile = Core.createProfile(todayKey());
+    best = 0;
+    isNewBest = false;
+    tutorialDone = false;
+    missionNotified = {};
+    saveProfile();
+    hideResetConfirm();
+    closeModal();
+    state = null;
+    showTitle();
+    updateRewardHud();
+    updateTitlePlay();
+    showToast('🗑️', '모든 데이터 초기화 완료', '진행도·코인·아이템·출석·챌린지 기록이 모두 삭제되었습니다', 'warn');
+  }
+
+  /* ------------------------------------------------------------------ */
   /* HUD                                                                 */
   /* ------------------------------------------------------------------ */
 
@@ -652,16 +816,26 @@
 
   function startGame(opts) {
     opts = opts || {};
-    var infinite = !!opts.infinite;
+    var challengeDef = null;
+    if (opts.challenge) {
+      var ckey = typeof opts.challenge === 'string' ? opts.challenge : todayKey();
+      challengeDef = Core.dailyChallenge(ckey);
+    }
+    var infinite = !challengeDef && !!opts.infinite;
     var chapterId = null;
-    if (!infinite) {
+    if (!infinite && !challengeDef) {
       if (opts.chapter != null) chapterId = Number(opts.chapter);
       else chapterId = Core.nextChapterToPlay(profile);
       if (!Core.getChapter(chapterId)) chapterId = 1;
     }
     resetPendingFailStreak();
     renderer.clearFx();
-    state = Core.createState({ rules: season.rules, best: best, chapter: infinite ? undefined : chapterId, streak: (profile && profile.streak) || 0 });
+    if (challengeDef) {
+      // v0.6 daily challenge: date-seeded board/pieces, no streak bomb
+      state = Core.createState({ rules: season.rules, best: best, chapter: challengeDef, seed: challengeDef.seed, streak: 0 });
+    } else {
+      state = Core.createState({ rules: season.rules, best: best, chapter: infinite ? undefined : chapterId, streak: (profile && profile.streak) || 0 });
+    }
     renderer.setBoardSize(state.board.length);
     best = Math.max(best, 0);
     isNewBest = false;
@@ -684,9 +858,8 @@
     flash.alpha = 0;
 
     // ---- v0.2 tutorial: first play of CH.1 (or ?tutorial=1 / "다시 보기") ----
-    var wantTutorial = infinite
-      ? !!forceTutorial
-      : (chapterId === 1 && (!!opts.tutorial || forceTutorial || !tutorialDone));
+    var wantTutorial = challengeDef ? false
+      : (infinite ? !!forceTutorial : (chapterId === 1 && (!!opts.tutorial || forceTutorial || !tutorialDone)));
     tutorial.active = false;
     tutorialPreview = null;
     pendingTutorialClear = false;
@@ -783,14 +956,23 @@
     viewIce = state.ice ? Core.cloneLayer(state.ice) : null;
 
     var ch = state.chapter;
+    var isChallenge = !!state.challenge;   // v0.6 daily challenge
     var stars = res.stars || Core.chapterStars(ch, state.moves);
-    // v0.5: finishChapterClear bumps WIN STREAK and adds streak (+25% at 3+) / CLUTCH (+20) coins
-    var record = Core.finishChapterClear(profile, ch.id, { stars: stars, movesLeft: state.moves, score: state.score });
+    var record;
+    if (isChallenge) {
+      // v0.6 daily challenge: first clear of the day pays +120 + challenge streak; replays are practice
+      record = Core.finishDailyChallenge(profile, state.challengeDate, { stars: stars, movesLeft: state.moves, score: state.score });
+      lastClearInfo = { challenge: true, date: state.challengeDate, chapterId: 0, stars: stars, nextId: 0, record: record };
+    } else {
+      // v0.5: finishChapterClear bumps WIN STREAK and adds streak (+25% at 3+) / CLUTCH (+20) coins
+      record = Core.finishChapterClear(profile, ch.id, { stars: stars, movesLeft: state.moves, score: state.score });
+      lastClearInfo = { chapterId: ch.id, stars: stars, nextId: Core.getChapter(ch.id + 1) ? ch.id + 1 : 0, record: record };
+    }
     saveProfile();
-    lastClearInfo = { chapterId: ch.id, stars: stars, nextId: Core.getChapter(ch.id + 1) ? ch.id + 1 : 0, record: record };
 
-    clearChapterEl.textContent = 'CH.' + ch.id;
-    clearNameEl.textContent = ch.name + ' · ' + ch.board + '\u00d7' + ch.board;
+    if (clearKickerEl) clearKickerEl.textContent = isChallenge ? 'CHALLENGE CLEAR!' : 'CHAPTER CLEAR!';
+    clearChapterEl.textContent = isChallenge ? ('오늘의 챌린지 · ' + state.challengeDate) : ('CH.' + ch.id);
+    clearNameEl.textContent = (isChallenge ? 'DAILY CHALLENGE' : ch.name) + ' · ' + ch.board + '\u00d7' + ch.board;
     clearScoreEl.textContent = formatScore(state.score);
     clearStarsEl.innerHTML = '';
     for (var s = 1; s <= 3; s++) {
@@ -799,9 +981,13 @@
       sp.textContent = '★';
       clearStarsEl.appendChild(sp);
     }
-    clearCoinsEl.textContent = '+' + record.coins + ' 💰' + (record.first ? '' : ' (재도전 50%)');
+    if (isChallenge) {
+      clearCoinsEl.textContent = record.first ? ('+' + record.coins + ' 💰') : '연습 모드 · 추가 보상 없음';
+    } else {
+      clearCoinsEl.textContent = '+' + record.coins + ' 💰' + (record.first ? '' : ' (재도전 50%)');
+    }
     var itemTxt = [];
-    if (record.items) {
+    if (!isChallenge && record.items) {
       for (var iid in record.items) {
         if (!Object.prototype.hasOwnProperty.call(record.items, iid)) continue;
         var bd = Core.findBooster(iid);
@@ -815,20 +1001,43 @@
       clearItemsEl.classList.add('hidden');
       clearItemsEl.textContent = '';
     }
-    nextChapterBtn.classList.toggle('hidden', !lastClearInfo.nextId);
-    if (lastClearInfo.nextId) nextChapterBtn.textContent = '다음 챕터 CH.' + lastClearInfo.nextId + ' ▶';
+    if (isChallenge) {
+      nextChapterBtn.classList.add('hidden');
+      clearRetryBtn.textContent = '다시 도전 (연습)';
+    } else {
+      nextChapterBtn.classList.toggle('hidden', !lastClearInfo.nextId);
+      if (lastClearInfo.nextId) nextChapterBtn.textContent = '다음 챕터 CH.' + lastClearInfo.nextId + ' ▶';
+      clearRetryBtn.textContent = '다시 도전';
+    }
 
-    // v0.5 WIN STREAK / streak bonus / CLUTCH CLEAR badges
+    // v0.5 WIN STREAK / streak bonus / CLUTCH CLEAR badges (chapter) · v0.6 challenge streak (daily challenge)
     if (clearStreakBadgeEl) {
-      if (record.streak >= 1) {
+      if (isChallenge) {
+        if (record.streak >= 1) {
+          clearStreakBadgeEl.textContent = '🔥 챌린지 ' + record.streak + '일 연속!';
+          clearStreakBadgeEl.classList.remove('hidden');
+        } else {
+          clearStreakBadgeEl.classList.add('hidden');
+          clearStreakBadgeEl.textContent = '';
+        }
+      } else if (record.streak >= 1) {
         clearStreakBadgeEl.textContent = '🔥 ' + record.streak + '연승';
         clearStreakBadgeEl.classList.remove('hidden');
       } else {
         clearStreakBadgeEl.classList.add('hidden');
+        clearStreakBadgeEl.textContent = '';
       }
     }
     if (clearStreakBonusEl) {
-      if (record.coinBonusPct > 0 && record.streakBonusCoins > 0) {
+      if (isChallenge) {
+        if (record.first) {
+          clearStreakBonusEl.textContent = '🏆 오늘의 첫 클리어 +' + record.coins + ' 💰';
+          clearStreakBonusEl.classList.remove('hidden');
+        } else {
+          clearStreakBonusEl.classList.add('hidden');
+          clearStreakBonusEl.textContent = '';
+        }
+      } else if (record.coinBonusPct > 0 && record.streakBonusCoins > 0) {
         clearStreakBonusEl.textContent = '🔥 연승 보너스 +' + record.coinBonusPct + '% (+' + record.streakBonusCoins + ' 💰)';
         clearStreakBonusEl.classList.remove('hidden');
       } else {
@@ -837,7 +1046,7 @@
       }
     }
     if (clearClutchBadgeEl) {
-      if (record.clutch) {
+      if (!isChallenge && record.clutch) {
         clearClutchBadgeEl.textContent = '💓 CLUTCH CLEAR! +' + record.clutchCoins + ' 💰';
         clearClutchBadgeEl.classList.remove('hidden');
       } else {
@@ -846,10 +1055,15 @@
       }
     }
 
-    // v0.5 🎁 treasure chest 3-pick-1
+    // v0.5 🎁 treasure chest 3-pick-1 (campaign chapters only — no chest for the daily challenge)
     resetChest();
-    chest.clearCoins = record.coins || 0;
-    renderChestOdds();
+    if (isChallenge) {
+      if (chestPanelEl) chestPanelEl.classList.add('hidden');
+    } else {
+      if (chestPanelEl) chestPanelEl.classList.remove('hidden');
+      chest.clearCoins = record.coins || 0;
+      renderChestOdds();
+    }
 
     chapterClearScreen.classList.remove('hidden');
 
@@ -860,11 +1074,13 @@
         window.setTimeout(function () { Audio.star(idx); }, 280 + idx * 170);
       })(k);
     }
-    window.setTimeout(function () {
-      if (!clearCoinsEl) return;
-      var r = clearCoinsEl.getBoundingClientRect();
-      if (r.width) flyCoinsAt(r.left + r.width / 2, r.top + r.height / 2, Math.min(6, Math.max(2, Math.round(record.coins / 12))));
-    }, 140);
+    if (record.coins > 0) {
+      window.setTimeout(function () {
+        if (!clearCoinsEl) return;
+        var r = clearCoinsEl.getBoundingClientRect();
+        if (r.width) flyCoinsAt(r.left + r.width / 2, r.top + r.height / 2, Math.min(6, Math.max(2, Math.round(record.coins / 12))));
+      }, 140);
+    }
 
     updateRewardHud();
     updateHud();
@@ -873,7 +1089,7 @@
 
   function showChapterFail(res) {
     mode = 'fail';
-    pendingFailReset = true; // streak breaks UNLESS the player saves it with +5수 계속하기
+    pendingFailReset = !state.challenge; // streak breaks UNLESS saved with +5수 계속하기 (daily challenge never touches it)
     resolving = false;
     anim = null;
     selectedSlot = null;
@@ -885,7 +1101,9 @@
     expandAnim = null;
     var blocked = state.failReason === 'blocked';
     failTitleEl.textContent = blocked ? 'BOARD FULL!' : 'OUT OF MOVES';
-    failSubEl.textContent = blocked ? '보드가 가득 찼어요! +5수로 한 번 더!' : '아깝다! 한 수만 더 가면 됐는데!';
+    failSubEl.textContent = blocked
+      ? '보드가 가득 찼어요! +5수로 한 번 더!'
+      : (state.challenge ? '아깝다! 오늘의 챌린지에는 다시 도전할 수 있어요!' : '아깝다! 한 수만 더 가면 됐는데!');
     failScoreEl.textContent = formatScore(state.score);
     renderObjectiveChips(failObjsEl, state);
     continueBtn.classList.toggle('hidden', !!state.continueUsed);
@@ -946,6 +1164,7 @@
   function openHelp() {
     if (!helpScreen) return;
     helpOpen = true;
+    hideResetConfirm();
     selectedSlot = null;
     ghost = null;
     drag = null;
@@ -989,6 +1208,7 @@
     setDot(titleAchBtn, newAch);
     setDot(skinBtn, false);
     setDot(titleSkinBtn, false);
+    updateCheckinDots();
   }
 
   function ensureDailyQuiet() {
@@ -1139,6 +1359,7 @@
     if (missionScreen) missionScreen.classList.add('hidden');
     if (chapterScreen) chapterScreen.classList.add('hidden');
     if (buyScreen) buyScreen.classList.add('hidden');
+    if (checkinScreen) checkinScreen.classList.add('hidden');
   }
 
   function hideAllModals() {
@@ -1147,6 +1368,7 @@
     if (missionScreen) missionScreen.classList.add('hidden');
     if (chapterScreen) chapterScreen.classList.add('hidden');
     if (buyScreen) buyScreen.classList.add('hidden');
+    if (checkinScreen) checkinScreen.classList.add('hidden');
   }
 
   function openModal(name) {
@@ -1178,6 +1400,9 @@
     } else if (name === 'chapter' && chapterScreen) {
       chapterScreen.classList.remove('hidden');
       renderChapterMap();
+    } else if (name === 'checkin' && checkinScreen) {
+      checkinScreen.classList.remove('hidden');
+      renderCheckin();
     }
     updateRewardHud();
     updateBoosterBar();
@@ -1185,6 +1410,7 @@
 
   function renderChapterMap() {
     if (!chapterGrid) return;
+    renderDailyChallengeCard();
     var html = '';
     var clearedCount = 0;
     for (var i = 0; i < Core.CHAPTERS.length; i++) {
@@ -2207,11 +2433,32 @@
 
     // chapter clear / fail screens
     if (nextChapterBtn) nextChapterBtn.addEventListener('click', function () { Audio.ui(); goNextChapter(); });
-    if (clearRetryBtn) clearRetryBtn.addEventListener('click', function () { Audio.ui(); if (lastClearInfo) startGame({ chapter: lastClearInfo.chapterId }); });
+    if (clearRetryBtn) clearRetryBtn.addEventListener('click', function () {
+      Audio.ui();
+      if (!lastClearInfo) return;
+      if (lastClearInfo.challenge) startGame({ challenge: lastClearInfo.date });
+      else startGame({ chapter: lastClearInfo.chapterId });
+    });
     if (clearMapBtn) clearMapBtn.addEventListener('click', function () { Audio.ui(); openModal('chapter'); });
     if (continueBtn) continueBtn.addEventListener('click', function () { Audio.ui(); doContinue(); });
-    if (failRetryBtn) failRetryBtn.addEventListener('click', function () { Audio.ui(); if (state && state.chapter) startGame({ chapter: state.chapter.id }); });
+    if (failRetryBtn) failRetryBtn.addEventListener('click', function () {
+      Audio.ui();
+      if (state && state.challenge) startGame({ challenge: state.challengeDate });
+      else if (state && state.chapter) startGame({ chapter: state.chapter.id });
+    });
     if (failMapBtn) failMapBtn.addEventListener('click', function () { Audio.ui(); openModal('chapter'); });
+
+    // v0.6: check-in · daily challenge · data reset
+    if (checkinBtn) checkinBtn.addEventListener('click', function () { Audio.unlock(); Audio.ui(); openModal('checkin'); });
+    if (titleCheckinBtn) titleCheckinBtn.addEventListener('click', function () { Audio.unlock(); Audio.ui(); openModal('checkin'); });
+    if (mapCheckinBtn) mapCheckinBtn.addEventListener('click', function () { Audio.unlock(); Audio.ui(); openModal('checkin'); });
+    if (checkinClaimBtn) checkinClaimBtn.addEventListener('click', function () { Audio.unlock(); claimCheckinToday(); });
+    if (checkinCloseBtn) checkinCloseBtn.addEventListener('click', function () { Audio.ui(); closeModal(); });
+    if (checkinScreen) checkinScreen.addEventListener('click', function (e) { if (e.target === checkinScreen) closeModal(); });
+    if (dailyChallengeCard) dailyChallengeCard.addEventListener('click', function () { Audio.unlock(); Audio.ui(); startChallenge(todayKey()); });
+    if (resetDataBtn) resetDataBtn.addEventListener('click', function () { Audio.ui(); if (resetConfirm) resetConfirm.classList.remove('hidden'); });
+    if (resetConfirmNo) resetConfirmNo.addEventListener('click', function () { Audio.ui(); hideResetConfirm(); });
+    if (resetConfirmYes) resetConfirmYes.addEventListener('click', function () { Audio.unlock(); Audio.error(); resetAllData(); });
 
     // v0.3/v0.4 tool buttons
     function bindTool(btn, name) {
@@ -2411,6 +2658,25 @@
     chestResultEl = document.getElementById('chestResult');
     chestOddsEl = document.getElementById('chestOdds');
     renderChestOdds();
+    // v0.6 elements
+    clearKickerEl = document.getElementById('clearKicker');
+    checkinBtn = document.getElementById('checkinBtn');
+    titleCheckinBtn = document.getElementById('titleCheckinBtn');
+    mapCheckinBtn = document.getElementById('mapCheckinBtn');
+    checkinScreen = document.getElementById('checkinScreen');
+    checkinGrid = document.getElementById('checkinGrid');
+    checkinTotalEl = document.getElementById('checkinTotal');
+    checkinNoteEl = document.getElementById('checkinNote');
+    checkinClaimBtn = document.getElementById('checkinClaimBtn');
+    checkinCloseBtn = document.getElementById('checkinCloseBtn');
+    dailyChallengeCard = document.getElementById('dailyChallengeCard');
+    dailyChallengeDateEl = document.getElementById('dailyChallengeDate');
+    dailyChallengeInfoEl = document.getElementById('dailyChallengeInfo');
+    dailyChallengeBadgeEl = document.getElementById('dailyChallengeBadge');
+    resetDataBtn = document.getElementById('resetDataBtn');
+    resetConfirm = document.getElementById('resetConfirm');
+    resetConfirmYes = document.getElementById('resetConfirmYes');
+    resetConfirmNo = document.getElementById('resetConfirmNo');
 
     tutorialDone = loadTutorialDone();
     forceTutorial = readForceTutorial();
@@ -2453,6 +2719,16 @@
       get pendingFailReset() { return pendingFailReset; },
       get tensionChipShown() { return tensionChipShown; },
       get scene() { return lastScene; },
+      // v0.6 hooks
+      get checkin() { return profile ? profile.checkin : null; },
+      get dailyChallengeRecord() { return profile ? profile.dailyChallenge : null; },
+      get lastClearIsChallenge() { return !!(lastClearInfo && lastClearInfo.challenge); },
+      todayKey: todayKey,
+      openCheckin: function () { openModal('checkin'); },
+      claimCheckin: claimCheckinToday,
+      renderCheckin: renderCheckin,
+      startChallenge: function (key) { startChallenge(key || todayKey()); },
+      resetAllData: resetAllData,
       forceChest: function (ids) { chestForce = Array.isArray(ids) ? ids.slice() : null; },
       openChestPanel: openChestPanel,
       pickChest: pickChest,

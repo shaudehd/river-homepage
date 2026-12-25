@@ -15,6 +15,10 @@
  * RNG), WIN STREAK (consecutive clear counter, streak>=2 free 3x3 bonus bomb
  * at chapter start, streak>=3 +25% clear coins), CLUTCH CLEAR (+20 coins when
  * 1-2 MOVES are left) and low-MOVES tension helpers.
+ * v0.6 adds: 7-day check-in rewards (KST date, 1/day, 7-day cycle with a
+ * cumulative total), date-seeded deterministic DAILY CHALLENGE (8x8 or 10x10
+ * board, +120 coins on the first clear, consecutive-day streak badge) and
+ * profile v6 (v0.5 saves upgrade in place, chapter records kept).
  *
  * No DOM, no timers: runs in the browser as window.ChainBlastCore and in
  * tests (QuickJS/Node) via module.exports.
@@ -599,6 +603,8 @@
       continueUsed: false,
       streak: 0,          // v0.5: win streak carried into this chapter
       streakBomb: false,  // v0.5: free 3x3 BONUS BOMB was dropped into the tray
+      challenge: !!(chDef && chDef.challenge),                      // v0.6: daily challenge run
+      challengeDate: (chDef && chDef.challenge && chDef.date) ? chDef.date : '',
       tray: [null, null, null],
       score: 0,
       best: opts.best || 0,
@@ -623,6 +629,17 @@
       state.lockedRowsTotal = lock;
       state.moves = Math.max(1, Math.floor(chDef.moves || 20));
       state.movesTotal = state.moves;
+      // v0.6 daily challenge: deterministic pre-filled blocks from the date seed
+      if (Array.isArray(chDef.prefill)) {
+        for (var pfi = 0; pfi < chDef.prefill.length; pfi++) {
+          var pf = chDef.prefill[pfi];
+          if (!pf || pf.length < 3) continue;
+          var pfr = Number(pf[0]), pfc = Number(pf[1]), pfcol = Number(pf[2]);
+          if (pfr >= 0 && pfc >= 0 && pfr < n && pfc < n && pfcol >= 1 && pfcol <= COLOR_COUNT) {
+            state.board[pfr][pfc] = pfcol;
+          }
+        }
+      }
     }
     var tray = generateTray(state);
     state.tray[0] = tray[0];
@@ -1848,11 +1865,220 @@
     };
   }
 
+  /* ------------------------------------------------------------------ */
+  /* v0.6 — KST date · 7-day check-in · daily challenge                   */
+  /* ------------------------------------------------------------------ */
+
+  function kstDateKey(d) {
+    // KST (UTC+9) calendar date as YYYY-MM-DD. Accepts a Date, ms timestamp or
+    // nothing (now). Independent of the device timezone.
+    var t;
+    if (d == null) t = Date.now();
+    else if (typeof d === 'number') t = d;
+    else t = d.getTime();
+    var k = new Date(t + 9 * 3600 * 1000);
+    return k.getUTCFullYear() + '-' + pad2(k.getUTCMonth() + 1) + '-' + pad2(k.getUTCDate());
+  }
+
+  function prevDateKey(key) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key || ''));
+    if (!m) return '';
+    var t = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) - 86400000;
+    var d = new Date(t);
+    return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate());
+  }
+
+  function isDateKey(key) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key || ''));
+    if (!m) return false;
+    var y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) return false;
+    var t = new Date(Date.UTC(y, mo - 1, d));
+    return t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d;
+  }
+
+  // ---- 7-day check-in (Daily Check-In) -------------------------------------
+  var CHECKIN_DAYS = 7;
+  var CHECKIN_REWARDS = [
+    { day: 1, icon: '💰', kind: 'coins', amount: 30, label: '+30 코인' },
+    { day: 2, icon: '💰', kind: 'coins', amount: 50, label: '+50 코인' },
+    { day: 3, icon: '🔨', kind: 'item', item: 'hammer', amount: 1, label: '무료 해머 ×1' },
+    { day: 4, icon: '💰', kind: 'coins', amount: 80, label: '+80 코인' },
+    { day: 5, icon: '💣', kind: 'item', item: 'bomb', amount: 1, label: '무료 폭탄 ×1' },
+    { day: 6, icon: '💰', kind: 'coins', amount: 120, label: '+120 코인' },
+    { day: 7, icon: '🏆', kind: 'bundle', coins: 250, items: { shuffle: 1 }, jackpot: true, label: 'JACKPOT 250코인 + 셔플 ×1' }
+  ];
+
+  function checkinRewards() {
+    var out = [];
+    for (var i = 0; i < CHECKIN_REWARDS.length; i++) {
+      var r = CHECKIN_REWARDS[i];
+      var items = null;
+      if (r.items) {
+        items = {};
+        for (var k in r.items) if (Object.prototype.hasOwnProperty.call(r.items, k)) items[k] = r.items[k];
+      }
+      out.push({
+        day: r.day, icon: r.icon, kind: r.kind, item: r.item || null,
+        amount: r.amount || 0, coins: r.coins || 0, items: items,
+        label: r.label, jackpot: !!r.jackpot
+      });
+    }
+    return out;
+  }
+
+  function checkinStatus(profile, dateKey) {
+    var dk = String(dateKey || kstDateKey());
+    var ck = (profile && profile.checkin && typeof profile.checkin === 'object')
+      ? profile.checkin : { lastClaim: '', day: 0, total: 0 };
+    var day = Math.max(0, Math.min(CHECKIN_DAYS, Math.floor(Number(ck.day) || 0)));
+    var claimedToday = !!ck.lastClaim && ck.lastClaim === dk;
+    var nextDay = claimedToday ? 0 : (day >= CHECKIN_DAYS ? 1 : day + 1);
+    return {
+      date: dk,
+      claimedToday: claimedToday,
+      canClaim: !claimedToday,
+      day: day,                                  // last claimed day in the 7-day cycle (0 = none)
+      nextDay: nextDay,                          // day the next claim pays (0 when already claimed today)
+      displayDay: claimedToday ? day : nextDay,  // card to highlight on the 7-day board
+      total: Math.max(0, Math.floor(Number(ck.total) || 0)),
+      cycleReset: !claimedToday && day >= CHECKIN_DAYS,
+      days: CHECKIN_DAYS
+    };
+  }
+
+  function claimCheckin(profile, dateKey) {
+    var dk = String(dateKey || kstDateKey());
+    if (!profile) return { ok: false, reason: 'no_profile', day: 0, coins: 0, items: {} };
+    var st = checkinStatus(profile, dk);
+    if (!st.canClaim) return { ok: false, reason: 'already_claimed', day: st.day, coins: 0, items: {} };
+    var day = st.nextDay;
+    var rw = CHECKIN_REWARDS[day - 1];
+    var coins = 0, items = {}, id;
+    if (rw.kind === 'coins') coins = rw.amount;
+    else if (rw.kind === 'item') { addItem(profile, rw.item, rw.amount); items[rw.item] = rw.amount; }
+    else if (rw.kind === 'bundle') {
+      coins = rw.coins || 0;
+      for (id in rw.items) {
+        if (!Object.prototype.hasOwnProperty.call(rw.items, id)) continue;
+        addItem(profile, id, rw.items[id]); items[id] = rw.items[id];
+      }
+    }
+    if (coins > 0) addCoins(profile, coins);
+    profile.checkin = { lastClaim: dk, day: day, total: st.total + 1 };
+    if (!profile.totals) profile.totals = { coinsEarned: 0, chestsOpened: 0, jackpots: 0, checkinClaims: 0, dailyChallenges: 0 };
+    profile.totals.checkinClaims = Math.floor(profile.totals.checkinClaims || 0) + 1;
+    return {
+      ok: true, reason: null, day: day, coins: coins, items: items, total: st.total + 1,
+      cycleReset: st.cycleReset, jackpot: !!rw.jackpot,
+      reward: { day: day, icon: rw.icon, kind: rw.kind, label: rw.label, item: rw.item || null, amount: rw.amount || 0 }
+    };
+  }
+
+  // ---- Daily Challenge: date-seeded deterministic board + goals ------------
+  var DAILY_CHALLENGE = { reward: 120 };
+
+  function dailyChallenge(dateKey) {
+    var key = String(dateKey || kstDateKey());
+    var rng = mulberry32(hashDateKey(key + '|daily-challenge-v1'));
+    var size = rng() < 0.5 ? 8 : 10;                          // 8x8 or 10x10
+    var seed = (hashDateKey(key + '|daily-challenge-seed') ^ Math.floor(rng() * 0xffffffff)) >>> 0;
+    var moves, objectives, kind, c;
+    if (size === 8) {
+      moves = 16 + Math.floor(rng() * 5);                    // 16..20 MOVES
+      kind = Math.floor(rng() * 4);
+      c = 1 + Math.floor(rng() * COLOR_COUNT);
+      if (kind === 0) objectives = [{ type: 'score', target: 1600 + 200 * Math.floor(rng() * 4) }, { type: 'lines', target: 3 }];
+      else if (kind === 1) objectives = [{ type: 'color', color: c, target: 8 + Math.floor(rng() * 4) }, { type: 'lines', target: 3 }];
+      else if (kind === 2) objectives = [{ type: 'chain', target: 3 }, { type: 'score', target: 1600 + 200 * Math.floor(rng() * 3) }];
+      else objectives = [{ type: 'lines', target: 4 }, { type: 'chain', target: 2 }];
+    } else {
+      moves = 22 + Math.floor(rng() * 5);                    // 22..26 MOVES
+      kind = Math.floor(rng() * 4);
+      c = 1 + Math.floor(rng() * COLOR_COUNT);
+      if (kind === 0) objectives = [{ type: 'score', target: 2600 + 300 * Math.floor(rng() * 4) }, { type: 'lines', target: 4 }];
+      else if (kind === 1) objectives = [{ type: 'color', color: c, target: 10 + Math.floor(rng() * 4) }, { type: 'lines', target: 4 }];
+      else if (kind === 2) objectives = [{ type: 'chain', target: 4 }, { type: 'score', target: 2600 + 300 * Math.floor(rng() * 3) }];
+      else objectives = [{ type: 'lines', target: 4 }, { type: 'chain', target: 3 }];
+    }
+    // deterministic pre-filled blocks: never completes a row or a column
+    var prefill = [];
+    var want = size === 8 ? 10 : 16;
+    var rowUse = {}, colUse = {};
+    var guard = 0;
+    while (prefill.length < want && guard < 600) {
+      guard++;
+      var pr = Math.floor(rng() * size), pc = Math.floor(rng() * size), pcol = 1 + Math.floor(rng() * COLOR_COUNT);
+      var taken = false;
+      for (var i = 0; i < prefill.length; i++) if (prefill[i][0] === pr && prefill[i][1] === pc) { taken = true; break; }
+      if (taken) continue;
+      if ((rowUse[pr] || 0) >= size - 1) continue;
+      if ((colUse[pc] || 0) >= size - 1) continue;
+      rowUse[pr] = (rowUse[pr] || 0) + 1;
+      colUse[pc] = (colUse[pc] || 0) + 1;
+      prefill.push([pr, pc, pcol]);
+    }
+    return {
+      id: 0,
+      challenge: true,
+      date: key,
+      name: '오늘의 챌린지',
+      tier: 'CHALLENGE',
+      board: size,
+      moves: moves,
+      seed: seed,
+      lockedTopRows: 0,
+      ice: [],
+      objectives: objectives,
+      prefill: prefill,
+      reward: DAILY_CHALLENGE.reward
+    };
+  }
+
+  function challengeStatus(profile, dateKey) {
+    var key = String(dateKey || kstDateKey());
+    var dc = (profile && profile.dailyChallenge && typeof profile.dailyChallenge === 'object')
+      ? profile.dailyChallenge : { lastClear: '', streak: 0, best: 0, clears: 0 };
+    var clearedToday = !!dc.lastClear && dc.lastClear === key;
+    var alive = clearedToday || (!!dc.lastClear && dc.lastClear === prevDateKey(key));
+    return {
+      date: key,
+      clearedToday: clearedToday,
+      streak: alive ? Math.max(0, Math.floor(Number(dc.streak) || 0)) : 0,
+      best: Math.max(0, Math.floor(Number(dc.best) || 0)),
+      reward: DAILY_CHALLENGE.reward
+    };
+  }
+
+  function finishDailyChallenge(profile, dateKey, info) {
+    info = info || {};
+    var key = String(dateKey || kstDateKey());
+    if (!profile) return { ok: false, reason: 'no_profile', first: false, practice: false, coins: 0, streak: 0, best: 0, date: key };
+    if (!profile.dailyChallenge || typeof profile.dailyChallenge !== 'object') {
+      profile.dailyChallenge = { lastClear: '', streak: 0, best: 0, clears: 0 };
+    }
+    var dc = profile.dailyChallenge;
+    if (dc.lastClear === key) {
+      // already cleared today -> practice replay, no extra reward
+      dc.clears = Math.floor(dc.clears || 0) + 1;
+      return { ok: true, reason: null, first: false, practice: true, coins: 0, streak: Math.max(0, Math.floor(dc.streak || 0)), best: Math.max(0, Math.floor(dc.best || 0)), date: key, stars: info.stars || 0 };
+    }
+    dc.streak = (dc.lastClear === prevDateKey(key)) ? (Math.floor(dc.streak || 0) + 1) : 1;
+    if (dc.streak > (Math.floor(dc.best) || 0)) dc.best = dc.streak;
+    dc.lastClear = key;
+    dc.clears = Math.floor(dc.clears || 0) + 1;
+    var coins = DAILY_CHALLENGE.reward;
+    addCoins(profile, coins);
+    if (!profile.totals) profile.totals = { coinsEarned: 0, chestsOpened: 0, jackpots: 0, checkinClaims: 0, dailyChallenges: 0 };
+    profile.totals.dailyChallenges = Math.floor(profile.totals.dailyChallenges || 0) + 1;
+    return { ok: true, reason: null, first: true, practice: false, coins: coins, streak: dc.streak, best: dc.best, date: key, stars: info.stars || 0 };
+  }
+
   /* ------------------------------ Profile -------------------------------- */
 
   function createProfile(dateKey) {
     return {
-      version: 5,
+      version: 6,
       coins: 0,
       ownedSkins: ['neon-tokyo'],
       activeSkin: 'neon-tokyo',
@@ -1860,11 +2086,13 @@
       newAchievements: [],
       stats: createStats(),
       daily: createDaily(dateKey || localDateKey()),
-      totals: { coinsEarned: 0, chestsOpened: 0, jackpots: 0 },
+      totals: { coinsEarned: 0, chestsOpened: 0, jackpots: 0, checkinClaims: 0, dailyChallenges: 0 },
       items: defaultItems(),   // v0.4: hammer 2 · bomb 1 · shuffle 2 (free starters)
       chapters: {},            // v0.4: { "1": { stars, bestMovesLeft, bestScore, clears } }
       streak: 0,               // v0.5: consecutive chapter clears (WIN STREAK)
-      bestStreak: 0            // v0.5: best streak reached
+      bestStreak: 0,           // v0.5: best streak reached
+      checkin: { lastClaim: '', day: 0, total: 0 },                 // v0.6: 7-day check-in state
+      dailyChallenge: { lastClear: '', streak: 0, best: 0, clears: 0 } // v0.6: daily challenge state
     };
   }
 
@@ -1908,6 +2136,28 @@
       if (typeof raw.totals.jackpots === 'number' && isFinite(raw.totals.jackpots) && raw.totals.jackpots >= 0) {
         p.totals.jackpots = Math.floor(raw.totals.jackpots);
       }
+      if (typeof raw.totals.checkinClaims === 'number' && isFinite(raw.totals.checkinClaims) && raw.totals.checkinClaims >= 0) {
+        p.totals.checkinClaims = Math.floor(raw.totals.checkinClaims);
+      }
+      if (typeof raw.totals.dailyChallenges === 'number' && isFinite(raw.totals.dailyChallenges) && raw.totals.dailyChallenges >= 0) {
+        p.totals.dailyChallenges = Math.floor(raw.totals.dailyChallenges);
+      }
+    }
+    // v0.6: 7-day check-in state (missing in v0.5 profiles -> fresh day 0)
+    if (raw.checkin && typeof raw.checkin === 'object') {
+      var rawCk = raw.checkin;
+      if (typeof rawCk.lastClaim === 'string' && isDateKey(rawCk.lastClaim)) p.checkin.lastClaim = rawCk.lastClaim;
+      if (typeof rawCk.day === 'number' && isFinite(rawCk.day) && rawCk.day >= 0) p.checkin.day = Math.min(7, Math.floor(rawCk.day));
+      if (typeof rawCk.total === 'number' && isFinite(rawCk.total) && rawCk.total >= 0) p.checkin.total = Math.floor(rawCk.total);
+    }
+    // v0.6: daily challenge record (missing in v0.5 profiles -> not cleared)
+    if (raw.dailyChallenge && typeof raw.dailyChallenge === 'object') {
+      var rawDc = raw.dailyChallenge;
+      if (typeof rawDc.lastClear === 'string' && isDateKey(rawDc.lastClear)) p.dailyChallenge.lastClear = rawDc.lastClear;
+      if (typeof rawDc.streak === 'number' && isFinite(rawDc.streak) && rawDc.streak >= 0) p.dailyChallenge.streak = Math.floor(rawDc.streak);
+      if (typeof rawDc.best === 'number' && isFinite(rawDc.best) && rawDc.best >= 0) p.dailyChallenge.best = Math.floor(rawDc.best);
+      if (typeof rawDc.clears === 'number' && isFinite(rawDc.clears) && rawDc.clears >= 0) p.dailyChallenge.clears = Math.floor(rawDc.clears);
+      if (p.dailyChallenge.best < p.dailyChallenge.streak) p.dailyChallenge.best = p.dailyChallenge.streak;
     }
     // v0.5: WIN STREAK (missing in v0.4 profiles -> 0)
     if (typeof raw.streak === 'number' && isFinite(raw.streak) && raw.streak >= 0) p.streak = Math.floor(raw.streak);
@@ -2246,6 +2496,19 @@
     TUTORIAL_MOVE: TUTORIAL_MOVE,
     TUTORIAL_ROWS: TUTORIAL_ROWS,
     applyTutorialSetup: applyTutorialSetup,
-    revive: revive
+    revive: revive,
+    // v0.6 check-in · daily challenge · KST date
+    CHECKIN_DAYS: CHECKIN_DAYS,
+    CHECKIN_REWARDS: CHECKIN_REWARDS,
+    DAILY_CHALLENGE: DAILY_CHALLENGE,
+    kstDateKey: kstDateKey,
+    prevDateKey: prevDateKey,
+    isDateKey: isDateKey,
+    checkinRewards: checkinRewards,
+    checkinStatus: checkinStatus,
+    claimCheckin: claimCheckin,
+    dailyChallenge: dailyChallenge,
+    challengeStatus: challengeStatus,
+    finishDailyChallenge: finishDailyChallenge
   };
 });

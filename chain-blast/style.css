@@ -1133,3 +1133,134 @@ body::before {
   .chest-result { font-size: 12px; }
   .chest-result.jackpot { font-size: 14px; }
 }
+
+
+/* ============================== v0.6 additions ============================== */
+
+/* title check-in FAB (compact button + red dot) */
+#titleScreen { position: absolute; }
+.checkin-fab {
+  position: absolute; top: max(14px, env(safe-area-inset-top, 14px)); right: 14px;
+  height: 34px; padding: 0 12px; font-size: 12px; letter-spacing: 0.5px; z-index: 4;
+  background: linear-gradient(180deg, rgba(255, 212, 59, 0.22), rgba(255, 212, 59, 0.08));
+  border: 1px solid rgba(255, 212, 59, 0.65); color: #fff3b8;
+  box-shadow: 0 0 14px rgba(255, 212, 59, 0.25);
+}
+.checkin-fab .tool-ico { font-size: 15px; }
+.modal-head-right { display: flex; align-items: center; gap: 6px; }
+
+/* tier MASTER (25-28) */
+.tier-master .cc-tier { color: #d6b4ff; }
+
+/* today's daily challenge card (top of chapter map) */
+.dc-card {
+  display: flex; align-items: center; gap: 9px; width: 100%; text-align: left;
+  padding: 9px 10px; border-radius: 15px; cursor: pointer; touch-action: manipulation;
+  font-family: inherit; color: var(--text);
+  background: linear-gradient(135deg, rgba(255, 212, 59, 0.16), rgba(0, 229, 255, 0.10) 60%, rgba(255, 43, 214, 0.10));
+  border: 1px solid rgba(255, 212, 59, 0.7);
+  box-shadow: 0 0 16px rgba(255, 212, 59, 0.22), inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+  animation: dcGlow 1.8s ease-in-out infinite;
+}
+.dc-card:active { transform: scale(0.97); }
+@keyframes dcGlow {
+  0%, 100% { box-shadow: 0 0 10px rgba(255, 212, 59, 0.18); }
+  50% { box-shadow: 0 0 22px rgba(255, 212, 59, 0.5); }
+}
+.dc-card.cleared { animation: none; border-color: rgba(127, 230, 176, 0.65); background: linear-gradient(135deg, rgba(127, 230, 176, 0.14), rgba(0, 229, 255, 0.08)); }
+.dc-ico { flex: 0 0 auto; font-size: 24px; line-height: 1; filter: drop-shadow(0 0 8px rgba(255, 212, 59, 0.8)); }
+.dc-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.dc-title { font-size: 13px; font-weight: 900; letter-spacing: 0.4px; color: #fff; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.dc-date { font-size: 10px; font-weight: 900; color: #ffd43b; letter-spacing: 0.6px; }
+.dc-sub { font-size: 9.5px; line-height: 1.35; font-weight: 700; color: #cfe2ff; }
+.dc-badge {
+  flex: 0 0 auto; font-size: 10px; font-weight: 900; white-space: nowrap;
+  padding: 5px 8px; border-radius: 999px; color: #1b0d00;
+  background: linear-gradient(180deg, #fff3a6, #ffd43b 55%, #f59e0b);
+  box-shadow: 0 0 12px rgba(255, 212, 59, 0.6);
+}
+.dc-badge.done { color: #06281b; background: linear-gradient(180deg, #c9ffe4, #6ff0b8); box-shadow: 0 0 10px rgba(127, 230, 176, 0.5); }
+
+/* 7-day check-in modal */
+.checkin-wrap { max-width: 360px; }
+.checkin-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.ci-card {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 7px 4px 6px; border-radius: 12px; min-height: 64px;
+  background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(110, 140, 220, 0.28);
+  opacity: 0.78;
+}
+.ci-card .ci-no { font-size: 8px; font-weight: 900; letter-spacing: 0.4px; color: #9fb6e4; }
+.ci-card .ci-ico { font-size: 19px; line-height: 1.1; }
+.ci-card .ci-reward { font-size: 9.5px; font-weight: 900; color: #e8f4ff; white-space: nowrap; }
+.ci-card .ci-state { position: absolute; bottom: 2px; right: 3px; font-size: 8px; font-weight: 900; padding: 0 5px; border-radius: 999px; background: rgba(5, 8, 22, 0.95); color: #ffd43b; border: 1px solid rgba(255, 212, 59, 0.6); display: none; }
+.ci-card.done { opacity: 0.9; border-color: rgba(127, 230, 176, 0.55); background: rgba(127, 230, 176, 0.09); }
+.ci-card.done .ci-reward { color: #9ff5cc; }
+.ci-card.done .ci-state { display: inline-block; color: #06281b; background: #7fe6b0; border-color: transparent; }
+.ci-card.current {
+  opacity: 1; border-color: #ffd43b;
+  background: linear-gradient(180deg, rgba(255, 212, 59, 0.22), rgba(255, 212, 59, 0.06));
+  box-shadow: 0 0 16px rgba(255, 212, 59, 0.55);
+  animation: ciPulse 1.2s ease-in-out infinite;
+}
+.ci-card.current .ci-no { color: #ffe08a; }
+.ci-card.current .ci-state { display: inline-block; }
+.ci-card.done.today .ci-reward, .ci-card.done .ci-reward { padding-bottom: 2px; }
+@keyframes ciPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}
+.ci-card.jackpot { grid-column: span 2; flex-direction: row; flex-wrap: wrap; justify-content: center; column-gap: 6px; }
+.ci-card.jackpot .ci-ico { font-size: 22px; }
+.ci-card.jackpot .ci-reward { font-size: 10px; }
+.ci-card.jackpot.done { border-color: rgba(255, 212, 59, 0.85); background: linear-gradient(135deg, rgba(255, 212, 59, 0.24), rgba(255, 150, 0, 0.10)); box-shadow: 0 0 18px rgba(255, 212, 59, 0.5); }
+.ci-card.jackpot.done .ci-reward { color: #ffe08a; }
+.checkin-note { font-size: 10px; line-height: 1.4; font-weight: 700; color: #9fb6e4; text-align: center; min-height: 14px; word-break: keep-all; }
+.checkin-actions { gap: 8px; }
+.checkin-actions .btn-gold { flex: 1.4; }
+.checkin-actions .btn-ghost { flex: 0.6; }
+.checkin-actions .btn.locked { opacity: 0.55; pointer-events: none; filter: grayscale(0.5); }
+
+/* help panel: legal links + data reset (2-step confirm) */
+.help-overlay { overflow-y: auto; padding: 18px; }
+.help-legal {
+  display: flex; flex-direction: column; gap: 7px; margin-top: 2px;
+  padding-top: 9px; border-top: 1px dashed rgba(110, 140, 220, 0.35);
+}
+.help-legal-links { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.privacy-link {
+  font-size: 11px; font-weight: 800; color: #a5f8ff; text-decoration: underline;
+  text-underline-offset: 3px; letter-spacing: 0.2px;
+}
+.btn-danger-ghost {
+  width: 100%; background: rgba(255, 59, 107, 0.08); color: #ff9db5;
+  border: 1px solid rgba(255, 90, 130, 0.5); box-shadow: none; font-size: 12px; padding: 9px 10px;
+}
+.btn-danger {
+  background: linear-gradient(180deg, #ff9db5, #ff3b6b 55%, #c21a45); color: #26040c;
+  box-shadow: 0 0 16px rgba(255, 59, 107, 0.5); font-size: 12px; padding: 9px 10px;
+}
+.reset-confirm {
+  display: flex; flex-direction: column; gap: 7px; padding: 9px 10px; border-radius: 13px;
+  background: rgba(60, 8, 20, 0.65); border: 1px solid rgba(255, 90, 130, 0.7);
+  box-shadow: 0 0 18px rgba(255, 59, 107, 0.28);
+}
+.reset-warn { margin: 0; font-size: 11px; line-height: 1.45; font-weight: 800; color: #ffd0d9; text-align: center; word-break: keep-all; }
+.reset-actions { display: flex; gap: 7px; }
+.reset-actions .btn { flex: 1; }
+
+@media (max-height: 620px) {
+  .help-overlay { padding: 10px 14px; justify-content: safe center; }
+  .help-wrap { gap: 6px; }
+  .help-title { font-size: 17px; }
+  .help-card { padding: 6px 8px; gap: 8px; }
+  .help-text b { font-size: 12.5px; }
+  .help-text span { font-size: 10.5px; }
+  .help-legal { gap: 5px; padding-top: 6px; }
+  .btn-small { font-size: 12px; padding: 8px 10px; }
+  .checkin-grid { gap: 5px; }
+  .ci-card { min-height: 54px; padding: 5px 3px 5px; }
+  .ci-card .ci-ico { font-size: 16px; }
+  .ci-card .ci-reward { font-size: 8.5px; }
+  .modal-sub { font-size: 10px; }
+}

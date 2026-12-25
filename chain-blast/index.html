@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#050816">
   <meta name="robots" content="noindex,nofollow">
-  <meta name="description" content="CHAIN BLAST — neon combo puzzle: 12 chapters, 8x8 to 12x12 expanding boards, ENERGY CHAIN domino detonations, ICE obstacles, FEVER mode, 3 boosters, treasure chests and WIN STREAK.">
+  <meta name="description" content="CHAIN BLAST — neon combo puzzle: 30 chapters, 8x8 to 12x12 expanding boards, ENERGY CHAIN domino detonations, ICE obstacles, FEVER mode, 3 boosters, treasure chests, WIN STREAK, 7-day check-in and a daily challenge.">
   <title>CHAIN BLAST</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050816'/%3E%3Crect x='7' y='7' width='23' height='23' rx='6' fill='%2300e5ff'/%3E%3Crect x='34' y='7' width='23' height='23' rx='6' fill='%23ff2bd6'/%3E%3Crect x='7' y='34' width='23' height='23' rx='6' fill='%23ffb300'/%3E%3Crect x='34' y='34' width='23' height='23' rx='6' fill='%2300e08a'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=0.5">
+  <link rel="stylesheet" href="style.css?v=0.6">
 </head>
 <body>
   <div id="app">
@@ -104,11 +104,12 @@
     <div id="boosterHint" class="booster-hint hidden" role="status"></div>
 
     <div id="titleScreen" class="overlay">
+      <button id="titleCheckinBtn" class="tool-btn checkin-fab" type="button" aria-label="7일 출석"><span class="tool-ico">📅</span><span class="tool-lbl">출석</span></button>
       <div class="title-wrap">
         <div class="logo-sub">NEON COMBO PUZZLE</div>
         <h1 class="logo">CHAIN<br><span>BLAST</span></h1>
         <div class="logo-tags">
-          <span>12 CHAPTERS</span><span>8→12 BOARD</span><span>🔥 WIN STREAK</span>
+          <span>30 CHAPTERS</span><span>8→12 BOARD</span><span>🔥 WIN STREAK</span><span>⚡ DAILY CHALLENGE</span>
         </div>
         <div class="title-rules">한 줄 = 팡! &nbsp;·&nbsp; 같은 색 3+ = 연쇄!</div>
         <button id="playBtn" class="btn btn-primary btn-play" type="button">PLAY &#9654;</button>
@@ -129,7 +130,7 @@
     <!-- v0.4/v0.5: CHAPTER CLEAR! ★★★ + WIN STREAK / CLUTCH + treasure chest 3-pick-1 -->
     <div id="chapterClearScreen" class="overlay clear-overlay hidden" role="dialog" aria-modal="true" aria-label="챕터 클리어">
       <div class="clear-wrap">
-        <div class="clear-kicker">CHAPTER CLEAR!</div>
+        <div class="clear-kicker" id="clearKicker">CHAPTER CLEAR!</div>
         <div class="clear-chapter" id="clearChapter">CH.1</div>
         <div class="clear-stars" id="clearStars" aria-label="별점"><span>★</span><span>★</span><span>★</span></div>
         <div class="clear-name" id="clearName">첫 걸음</div>
@@ -266,6 +267,21 @@
           <button id="helpTutorialBtn" class="btn btn-small btn-primary" type="button">튜토리얼 다시 보기</button>
           <button id="helpCloseBtn" class="btn btn-small btn-ghost" type="button">닫기</button>
         </div>
+        <!-- v0.6: store-required legal links + data deletion (2-step confirm) -->
+        <div class="help-legal">
+          <div class="help-legal-links">
+            <a id="privacyLink" class="privacy-link" href="privacy.html" target="_blank" rel="noopener">개인정보처리방침 · Privacy Policy</a>
+            <a id="termsLink" class="privacy-link" href="terms.html" target="_blank" rel="noopener">이용약관 · Terms</a>
+          </div>
+          <button id="resetDataBtn" class="btn btn-small btn-danger-ghost" type="button">🗑️ 모든 데이터 초기화</button>
+          <div id="resetConfirm" class="reset-confirm hidden" role="alertdialog" aria-label="모든 데이터 초기화 확인">
+            <p class="reset-warn">정말로 모든 데이터(진행도·코인·아이템·출석·챌린지 기록)를 삭제할까요?<br>되돌릴 수 없습니다.</p>
+            <div class="reset-actions">
+              <button id="resetConfirmYes" class="btn btn-small btn-danger" type="button">예, 모두 삭제합니다</button>
+              <button id="resetConfirmNo" class="btn btn-small btn-ghost" type="button">취소</button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -274,12 +290,41 @@
       <div class="modal-wrap">
         <div class="modal-head">
           <div class="modal-title">🗺️ 챕터 맵</div>
-          <div class="modal-count"><span id="chapterProgress">0 / 12</span> 클리어</div>
+          <div class="modal-head-right">
+            <button id="mapCheckinBtn" class="tool-btn" type="button" aria-label="7일 출석"><span class="tool-ico">📅</span><span class="tool-lbl">출석</span></button>
+            <div class="modal-count"><span id="chapterProgress">0 / 30</span> 클리어</div>
+          </div>
         </div>
-        <div class="modal-sub">챕터를 깨면 다음 챕터가 열립니다. 보드는 8×8 → 10×10 → 12×12로 확장!</div>
+        <div class="modal-sub">30개 챕터를 깨면 다음 챕터가 열립니다. 보드는 8×8 → 10×10 → 12×12로 확장!</div>
+        <!-- v0.6: prominent daily challenge entry card -->
+        <button id="dailyChallengeCard" class="dc-card" type="button" aria-label="오늘의 챌린지">
+          <span class="dc-ico">⚡</span>
+          <span class="dc-body">
+            <span class="dc-title">오늘의 챌린지 <span id="dailyChallengeDate" class="dc-date">----</span></span>
+            <span id="dailyChallengeInfo" class="dc-sub">8×8 · 같은 날 같은 보드 · 첫 클리어 +120💰</span>
+          </span>
+          <span id="dailyChallengeBadge" class="dc-badge">도전 ▶</span>
+        </button>
         <div id="chapterGrid" class="chapter-grid"></div>
         <div class="modal-actions">
           <button id="chapterCloseBtn" class="btn btn-small btn-ghost" type="button">닫기</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- v0.6: 7-day check-in modal -->
+    <div id="checkinScreen" class="overlay modal-overlay hidden" role="dialog" aria-modal="true" aria-label="7일 출석">
+      <div class="modal-wrap checkin-wrap">
+        <div class="modal-head">
+          <div class="modal-title">📅 7일 출석</div>
+          <div class="modal-count">누적 <span id="checkinTotal">0</span>일</div>
+        </div>
+        <div class="modal-sub">하루 1회(KST 자정 기준) · 7일 완주 후 다음날 DAY 1부터 다시 시작!</div>
+        <div id="checkinGrid" class="checkin-grid"></div>
+        <div id="checkinNote" class="checkin-note"></div>
+        <div class="modal-actions checkin-actions">
+          <button id="checkinClaimBtn" class="btn btn-small btn-gold" type="button">출석 체크!</button>
+          <button id="checkinCloseBtn" class="btn btn-small btn-ghost" type="button">닫기</button>
         </div>
       </div>
     </div>
@@ -345,11 +390,11 @@
   <div id="coinLayer" class="coin-layer" aria-hidden="true"></div>
   <div id="tensionChip" class="tension-chip hidden" role="status">💓 딱 조금만 더!</div>
 
-  <script src="src/season-data.js?v=0.5"></script>
-  <script src="src/chapters.js?v=0.5"></script>
-  <script src="src/core.js?v=0.5"></script>
-  <script src="src/audio.js?v=0.5"></script>
-  <script src="src/renderer.js?v=0.5"></script>
-  <script src="src/main.js?v=0.5"></script>
+  <script src="src/season-data.js?v=0.6"></script>
+  <script src="src/chapters.js?v=0.6"></script>
+  <script src="src/core.js?v=0.6"></script>
+  <script src="src/audio.js?v=0.6"></script>
+  <script src="src/renderer.js?v=0.6"></script>
+  <script src="src/main.js?v=0.6"></script>
 </body>
 </html>
