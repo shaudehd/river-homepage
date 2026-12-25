@@ -1,10 +1,15 @@
 /*
- * CHAIN BLAST — Main state machine + input + animation timeline (v0.3)
- * Modes: title -> play -> over (revive / retry)
+ * CHAIN BLAST — Main state machine + input + animation timeline (v0.4)
+ * Modes: title -> play -> over(inf) | clear(chapter) | fail(chapter)
  * v0.2: drag predictive preview, first-game interactive finger tutorial,
  * STAGE goal bar + celebration, always-on rule badges + help popup.
  * v0.3: coin wallet + flying coin pop, skin shop (4 themes, live re-skin),
  * achievement badges + toasts, date-seeded daily missions with [받기] claim.
+ * v0.4: 12-chapter campaign (default PLAY), MOVES budget + objective chips,
+ * CHAPTER CLEAR! ★★★ / OUT OF MOVES screens, chapter map, ice layer,
+ * expanding grid (locked sky rows unlock with EXPANDED! +2 ROWS!),
+ * 3 booster items (hammer / bomb / shuffle) with coin purchase popup,
+ * infinite mode kept as a small title button.
  */
 (function () {
   'use strict';
@@ -17,13 +22,20 @@
   var TUTORIAL_KEY = 'chain-blast:tutorial-done';
   var PROFILE_KEY = 'chain-blast:profile';
   var SEASON_URL = 'data/seasons/s01-neon-tokyo.json';
+  var CHAPTERS_URL = 'data/chapters.json';
 
   var canvas, appEl, scoreEl, bestEl, comboBadge, feverFill, feverTurnsEl, muteBtn;
   var stageRow, stageLabel, stageFill, stageTargetEl;
-  var titleScreen, playBtn, titleBestEl, gameOverScreen, finalScoreEl, finalBestEl, newBestEl, reviveBtn, retryBtn;
-  var finalStageEl, finalStagePctEl, titleHelpBtn;
+  var chapterRow, chapterLabel, chapterTitleEl, movesLabelEl, movesCountEl, chapterObjs;
+  var boosterBar, boosterHintEl;
+  var titleScreen, playBtn, playSubEl, titleBestEl, gameOverScreen, finalScoreEl, finalBestEl, newBestEl, reviveBtn, retryBtn;
+  var finalStageEl, finalStagePctEl, titleHelpBtn, infiniteBtn;
+  var chapterClearScreen, clearChapterEl, clearNameEl, clearStarsEl, clearScoreEl, clearCoinsEl, clearItemsEl, nextChapterBtn, clearRetryBtn, clearMapBtn;
+  var chapterFailScreen, failTitleEl, failSubEl, failScoreEl, failObjsEl, continueBtn, failRetryBtn, failMapBtn;
+  var chapterScreen, chapterGrid, chapterProgressEl, chapterCloseBtn;
+  var buyScreen, buyIcoEl, buyTitleEl, buyDescEl, buyWalletEl, buyOkBtn, buyCancelBtn;
   var helpBtn, helpScreen, helpCloseBtn, helpTutorialBtn;
-  var coinChip, coinCountEl, titleCoinEl, skinBtn, achBtn, missionBtn, titleSkinBtn, titleAchBtn, titleMissionBtn;
+  var coinChip, coinCountEl, titleCoinEl, skinBtn, achBtn, missionBtn, chapterBtn, titleSkinBtn, titleAchBtn, titleMissionBtn, titleChapterBtn;
   var skinScreen, skinList, skinCloseBtn, skinCoinCountEl;
   var achScreen, achList, achCountEl, achTotalEl, achCloseBtn;
   var missionScreen, missionList, missionDateEl, missionCloseBtn;
@@ -33,7 +45,7 @@
   var season = null;
   var state = null;
   var profile = null;
-  var activeModal = null; // 'skin' | 'ach' | 'mission' | null
+  var activeModal = null; // 'skin' | 'ach' | 'mission' | 'chapter' | 'buy' | null
   var missionNotified = {};
   var coinBumpTimer = 0;
   var best = 0;
@@ -46,10 +58,20 @@
   var pendingTutorialClear = false;
   var stageFlashTimer = 0;
 
-  var mode = 'title'; // 'title' | 'play' | 'over'
+  var mode = 'title'; // 'title' | 'play' | 'over' | 'clear' | 'fail'
   var viewBoard = null;
+  var viewIce = null;
   var backdropBoard = null;
   var backdropTray = [null, null, null];
+
+  // v0.4 interaction state
+  var armedBooster = null;      // 'hammer' | 'bomb' | null
+  var boosterHover = null;      // {r, c} under the mouse while armed
+  var buyItemId = null;         // booster id shown in the buy popup
+  var expandAnim = null;        // { rows: [..], startAt, dur }
+  var lastClearInfo = null;     // { chapterId, stars, nextId }
+  var pendingClear = null;      // { res, at }
+  var pendingFail = null;       // { res, at }
 
   var clock = 0;
   var lastTs = 0;
@@ -102,7 +124,8 @@
   }
 
   /* ------------------------------------------------------------------ */
-  /* v0.3: persistent profile (coins · skins · achievements · daily)     */
+  /* v0.3/v0.4: persistent profile (coins · skins · badges · daily ·
+   * items · chapter records)                                             */
   /* ------------------------------------------------------------------ */
 
   function loadProfile() {
@@ -118,7 +141,6 @@
   }
 
   function ensureDaily() {
-    // returns true when the day rolled over and the daily state was reset
     var today = Core.localDateKey();
     if (!profile.daily || profile.daily.date !== today) {
       profile.daily = Core.createDaily(today);
@@ -152,7 +174,7 @@
   }
 
   /* ------------------------------------------------------------------ */
-  /* Season loading (offline embedded first, live JSON override on http) */
+  /* Season + chapters loading (embedded first, live JSON override http) */
   /* ------------------------------------------------------------------ */
 
   function loadSeason() {
@@ -175,36 +197,124 @@
       .catch(function () { return season; });
   }
 
+  function loadChapters() {
+    if (typeof fetch !== 'function') return Promise.resolve(Core.CHAPTERS.length);
+    if (location.protocol !== 'http:' && location.protocol !== 'https:') return Promise.resolve(Core.CHAPTERS.length);
+    return fetch(CHAPTERS_URL, { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('chapters fetch ' + r.status); return r.json(); })
+      .then(function (json) {
+        if (json && Array.isArray(json.chapters) && json.chapters.length) Core.setChapters(json.chapters);
+        return Core.CHAPTERS.length;
+      })
+      .catch(function () { return Core.CHAPTERS.length; });
+  }
+
   /* ------------------------------------------------------------------ */
   /* HUD                                                                 */
   /* ------------------------------------------------------------------ */
 
+  function canPlaceState(piece, r, c) {
+    if (!state) return false;
+    return Core.canPlace(state.board, piece, r, c, state.ice || null, state.lockedRows || 0);
+  }
+
+  function renderObjectiveChips(container, st) {
+    if (!container || !st || !st.chapter) return;
+    var objs = Core.chapterObjectives(st);
+    var pal = currentTheme().palette || [];
+    var html = '';
+    for (var i = 0; i < objs.length; i++) {
+      var o = objs[i];
+      var swatch = '';
+      if (o.type === 'color' && pal[o.color - 1]) {
+        swatch = '<i class="obj-swatch" style="background:' + pal[o.color - 1].base + '"></i>';
+      }
+      var txt;
+      if (o.type === 'score') txt = formatScore(o.value) + '/' + formatScore(o.target);
+      else if (o.type === 'color') txt = (Core.COLOR_NAMES[o.color] || '') + ' ' + o.value + '/' + o.target;
+      else txt = o.value + '/' + o.target;
+      html += '<span class="obj-chip' + (o.done ? ' done' : '') + '" data-obj="' + o.type + '">' +
+        swatch + '<i class="obj-ico">' + o.icon + '</i>' +
+        '<b class="obj-txt">' + txt + '</b>' +
+        '<em class="obj-bar"><i style="width:' + o.pct.toFixed(0) + '%"></i></em>' +
+        '<span class="obj-check">✓</span></span>';
+    }
+    container.innerHTML = html;
+  }
+
+  function updateBoosterBar() {
+    if (!boosterBar) return;
+    var btns = boosterBar.querySelectorAll('.booster-btn');
+    for (var i = 0; i < btns.length; i++) {
+      var btn = btns[i];
+      var id = btn.getAttribute('data-item');
+      var def = Core.findBooster(id);
+      var count = profile ? Core.itemCount(profile, id) : 0;
+      var cntEl = btn.querySelector('.b-count');
+      if (cntEl) cntEl.textContent = count > 0 ? ('×' + count) : (def ? def.price + '💰' : '0');
+      btn.classList.toggle('empty', count <= 0);
+      btn.classList.toggle('armed', armedBooster === id);
+      var canUse = mode === 'play' && !resolving && !!state && !state.gameOver;
+      btn.classList.toggle('off', !canUse);
+    }
+    if (boosterHintEl) {
+      if (armedBooster && mode === 'play') {
+        boosterHintEl.classList.remove('hidden');
+        boosterHintEl.textContent = armedBooster === 'hammer'
+          ? '🔨 파괴할 칸을 탭하세요 · 다시 누르면 취소'
+          : '💣 폭발시킬 칸을 탭하세요 · 다시 누르면 취소';
+      } else {
+        boosterHintEl.classList.add('hidden');
+        boosterHintEl.textContent = '';
+      }
+    }
+  }
+
   function updateHud() {
     var rules = (season && season.rules) || Core.DEFAULT_RULES;
+    var inChapter = !!(state && state.mode === 'chapter');
+    var showChapter = inChapter && mode !== 'title';
+
     scoreEl.textContent = formatScore(state && mode !== 'title' ? state.score : 0);
     bestEl.textContent = formatScore(best);
     if (titleBestEl) titleBestEl.textContent = formatScore(best);
 
-    var step = state ? state.comboStep : 0;
+    var step = (state && mode !== 'title') ? state.comboStep : 0;
     var mult = Core.comboMultiplierFor(step, rules);
     comboBadge.textContent = 'COMBO \u00d7' + mult;
     comboBadge.classList.toggle('hot', step >= 2);
     comboBadge.classList.toggle('max', step >= 5);
 
-    var feverActive = !!(state && state.feverTurns > 0);
-    var gauge = state ? state.feverGauge : 0;
+    var feverActive = !!(state && state.feverTurns > 0 && mode === 'play');
+    var gauge = (state && mode !== 'title') ? state.feverGauge : 0;
     feverFill.style.width = (feverActive ? 100 : Math.max(0, Math.min(100, gauge))) + '%';
     feverFill.classList.toggle('active', feverActive);
     feverTurnsEl.textContent = feverActive ? ('\u00d7' + rules.feverMultiplier + ' \u00b7 ' + state.feverTurns + 'T') : '';
-    appEl.classList.toggle('fever', feverActive && mode === 'play');
+    appEl.classList.toggle('fever', feverActive);
 
-    // STAGE goal bar
-    var sp = Core.stageProgress(state || { score: 0, stage: 1, stageFloor: 0 }, rules);
-    stageLabel.textContent = 'STAGE ' + sp.stage;
-    stageFill.style.width = sp.pct.toFixed(1) + '%';
-    stageTargetEl.textContent = formatScore(Math.min(sp.score, sp.target)) + ' / ' + formatScore(sp.target);
+    if (showChapter) {
+      chapterRow.classList.remove('hidden');
+      stageRow.classList.add('hidden');
+      var ch = state.chapter;
+      chapterLabel.textContent = 'CH.' + ch.id;
+      chapterTitleEl.textContent = ch.name;
+      movesCountEl.textContent = String(state.moves);
+      movesLabelEl.classList.toggle('low', state.moves <= 5);
+      renderObjectiveChips(chapterObjs, state);
+    } else if (!inChapter && mode !== 'title') {
+      chapterRow.classList.add('hidden');
+      stageRow.classList.remove('hidden');
+      var sp = Core.stageProgress(state, rules);
+      stageLabel.textContent = 'STAGE ' + sp.stage;
+      stageFill.style.width = sp.pct.toFixed(1) + '%';
+      stageTargetEl.textContent = formatScore(Math.min(sp.score, sp.target)) + ' / ' + formatScore(sp.target);
+    } else {
+      chapterRow.classList.add('hidden');
+      stageRow.classList.add('hidden');
+    }
 
     updateRewardHud();
+    updateBoosterBar();
   }
 
   function updateMuteButton() {
@@ -237,45 +347,82 @@
     backdropTray = [Core.makePiece('sq2', 1), Core.makePiece('h3', 2), Core.makePiece('l3a', 4)];
   }
 
+  function updateTitlePlay() {
+    if (!profile || !playSubEl) return;
+    var nextId = Core.nextChapterToPlay(profile);
+    var ch = Core.getChapter(nextId);
+    if (!ch) return;
+    var cleared = Core.totalChaptersCleared(profile);
+    var txt = 'CH.' + ch.id + ' · ' + ch.name + ' · ' + ch.board + '\u00d7' + ch.board;
+    if (cleared >= Core.CHAPTERS.length) txt += ' · 전체 클리어!';
+    playSubEl.textContent = txt;
+  }
+
   function showTitle() {
     mode = 'title';
     resolving = false;
     anim = null;
     pendingGameOverAt = 0;
+    pendingClear = null;
+    pendingFail = null;
     selectedSlot = null;
     drag = null;
     ghost = null;
     pointer = null;
+    armedBooster = null;
+    boosterHover = null;
+    expandAnim = null;
     tutorial.active = false;
     tutorialPreview = null;
     viewBoard = backdropBoard;
+    viewIce = null;
+    if (renderer) renderer.setBoardSize(8);
     titleScreen.classList.remove('hidden');
     gameOverScreen.classList.add('hidden');
+    chapterClearScreen.classList.add('hidden');
+    chapterFailScreen.classList.add('hidden');
     closeHelp();
     closeModal();
+    updateTitlePlay();
     updateHud();
   }
 
   function startGame(opts) {
     opts = opts || {};
+    var infinite = !!opts.infinite;
+    var chapterId = null;
+    if (!infinite) {
+      if (opts.chapter != null) chapterId = Number(opts.chapter);
+      else chapterId = Core.nextChapterToPlay(profile);
+      if (!Core.getChapter(chapterId)) chapterId = 1;
+    }
     renderer.clearFx();
-    state = Core.createState({ rules: season.rules, best: best });
+    state = Core.createState({ rules: season.rules, best: best, chapter: infinite ? undefined : chapterId });
+    renderer.setBoardSize(state.board.length);
     best = Math.max(best, 0);
     isNewBest = false;
     mode = 'play';
     resolving = false;
     anim = null;
     pendingGameOverAt = 0;
+    pendingClear = null;
+    pendingFail = null;
     selectedSlot = null;
     pointer = null;
     drag = null;
     ghost = null;
+    armedBooster = null;
+    boosterHover = null;
+    expandAnim = null;
+    lastClearInfo = null;
     hitstopUntil = 0;
     shake.time = shake.dur = shake.mag = 0;
     flash.alpha = 0;
 
-    // ---- v0.2 tutorial: first play (or ?tutorial=1 / "다시 보기") ----------
-    var wantTutorial = !!opts.tutorial || forceTutorial || (!tutorialDone && !opts.skipTutorial);
+    // ---- v0.2 tutorial: first play of CH.1 (or ?tutorial=1 / "다시 보기") ----
+    var wantTutorial = infinite
+      ? !!forceTutorial
+      : (chapterId === 1 && (!!opts.tutorial || forceTutorial || !tutorialDone));
     tutorial.active = false;
     tutorialPreview = null;
     pendingTutorialClear = false;
@@ -291,8 +438,11 @@
     }
 
     viewBoard = state.board;
+    viewIce = state.ice ? Core.cloneLayer(state.ice) : null;
     titleScreen.classList.add('hidden');
     gameOverScreen.classList.add('hidden');
+    chapterClearScreen.classList.add('hidden');
+    chapterFailScreen.classList.add('hidden');
     closeHelp();
     updateHud();
     window.__cb && (window.__cb.lastStartAt = Date.now());
@@ -333,7 +483,6 @@
     ghost = null;
     viewBoard = state.board;
     gameOverScreen.classList.add('hidden');
-    // FX
     var L = renderer.layout;
     for (var i = 0; i < res.cleared.length; i++) {
       var cell = res.cleared[i];
@@ -349,7 +498,145 @@
   }
 
   /* ------------------------------------------------------------------ */
-  /* v0.2: help popup (3-picture summary) + stage / tutorial feedback   */
+  /* v0.4 chapter screens: CLEAR / OUT OF MOVES                          */
+  /* ------------------------------------------------------------------ */
+
+  function showChapterClear(res) {
+    mode = 'clear';
+    resolving = false;
+    anim = null;
+    selectedSlot = null;
+    drag = null;
+    ghost = null;
+    pointer = null;
+    armedBooster = null;
+    boosterHover = null;
+    expandAnim = null;
+    viewBoard = state.board;
+    viewIce = state.ice ? Core.cloneLayer(state.ice) : null;
+
+    var ch = state.chapter;
+    var stars = res.stars || Core.chapterStars(ch, state.moves);
+    var record = Core.applyChapterClear(profile, ch.id, { stars: stars, movesLeft: state.moves, score: state.score });
+    saveProfile();
+    lastClearInfo = { chapterId: ch.id, stars: stars, nextId: Core.getChapter(ch.id + 1) ? ch.id + 1 : 0 };
+
+    clearChapterEl.textContent = 'CH.' + ch.id;
+    clearNameEl.textContent = ch.name + ' · ' + ch.board + '\u00d7' + ch.board;
+    clearScoreEl.textContent = formatScore(state.score);
+    clearStarsEl.innerHTML = '';
+    for (var s = 1; s <= 3; s++) {
+      var sp = document.createElement('span');
+      sp.className = s <= stars ? 'on' : '';
+      sp.textContent = '★';
+      clearStarsEl.appendChild(sp);
+    }
+    clearCoinsEl.textContent = '+' + record.coins + ' 💰' + (record.first ? '' : ' (재도전 50%)');
+    var itemTxt = [];
+    if (record.items) {
+      for (var iid in record.items) {
+        if (!Object.prototype.hasOwnProperty.call(record.items, iid)) continue;
+        var bd = Core.findBooster(iid);
+        itemTxt.push((bd ? bd.icon + ' ' + bd.name : iid) + ' +' + record.items[iid]);
+      }
+    }
+    if (itemTxt.length) {
+      clearItemsEl.textContent = '첫 클리어 보상: ' + itemTxt.join('  ');
+      clearItemsEl.classList.remove('hidden');
+    } else {
+      clearItemsEl.classList.add('hidden');
+      clearItemsEl.textContent = '';
+    }
+    nextChapterBtn.classList.toggle('hidden', !lastClearInfo.nextId);
+    if (lastClearInfo.nextId) nextChapterBtn.textContent = '다음 챕터 CH.' + lastClearInfo.nextId + ' ▶';
+    chapterClearScreen.classList.remove('hidden');
+
+    Audio.chapterClear();
+    Audio.vibrate([0, 40, 40, 40, 40, 80]);
+    for (var k = 0; k < stars; k++) {
+      (function (idx) {
+        window.setTimeout(function () { Audio.star(idx); }, 280 + idx * 170);
+      })(k);
+    }
+    window.setTimeout(function () {
+      if (!clearCoinsEl) return;
+      var r = clearCoinsEl.getBoundingClientRect();
+      if (r.width) flyCoinsAt(r.left + r.width / 2, r.top + r.height / 2, Math.min(6, Math.max(2, Math.round(record.coins / 12))));
+    }, 140);
+
+    updateRewardHud();
+    updateHud();
+    updateTitlePlay();
+  }
+
+  function showChapterFail(res) {
+    mode = 'fail';
+    resolving = false;
+    anim = null;
+    selectedSlot = null;
+    drag = null;
+    ghost = null;
+    pointer = null;
+    armedBooster = null;
+    boosterHover = null;
+    expandAnim = null;
+    var blocked = state.failReason === 'blocked';
+    failTitleEl.textContent = blocked ? 'BOARD FULL!' : 'OUT OF MOVES';
+    failSubEl.textContent = blocked ? '보드가 가득 찼어요! +5수로 한 번 더!' : '아깝다! 한 수만 더 가면 됐는데!';
+    failScoreEl.textContent = formatScore(state.score);
+    renderObjectiveChips(failObjsEl, state);
+    continueBtn.classList.toggle('hidden', !!state.continueUsed);
+    continueBtn.disabled = !!state.continueUsed;
+    chapterFailScreen.classList.remove('hidden');
+    Audio.fail();
+    Audio.vibrate([0, 40, 60, 40]);
+    updateHud();
+  }
+
+  function doContinue() {
+    if (!state || mode !== 'fail' || state.continueUsed) return;
+    var res = Core.continueChapter(state);
+    if (!res.valid) return;
+    renderer.clearFx();
+    mode = 'play';
+    resolving = false;
+    anim = null;
+    pendingClear = null;
+    pendingFail = null;
+    selectedSlot = null;
+    drag = null;
+    ghost = null;
+    pointer = null;
+    armedBooster = null;
+    boosterHover = null;
+    viewBoard = state.board;
+    viewIce = state.ice ? Core.cloneLayer(state.ice) : null;
+    chapterFailScreen.classList.add('hidden');
+    var L = renderer.layout;
+    var th = currentTheme();
+    var gold = th.fever || '#ffd43b';
+    var cx = L.boardX + L.boardSize / 2, cy = L.boardY + L.boardSize * 0.42;
+    for (var i = 0; i < res.cleared.length; i++) {
+      var cell = res.cleared[i];
+      var pt = renderer.cellCenter(cell.r, cell.c);
+      renderer.burstAt(pt.x, pt.y, renderer.cellColorHex(cell.color), 10, { speed: 170, size: L.cell * 0.11 });
+    }
+    renderer.ringAt(cx, cy, { from: L.cell * 0.5, to: L.boardSize * 0.7, life: 0.5, color: gold, width: 5 });
+    renderer.popupAt(cx, cy - L.cell * 0.5, '+5 MOVES!', { color: gold, size: 34, life: 1.1, rise: 20 });
+    Audio.revive();
+    Audio.vibrate([0, 20, 40, 20]);
+    showToast('⏱️', '+5수 계속하기!', '남은 MOVES ' + state.moves + ' · 목표 진행은 그대로', 'item');
+    updateHud();
+  }
+
+  function goNextChapter() {
+    if (!lastClearInfo) return;
+    if (lastClearInfo.nextId) startGame({ chapter: lastClearInfo.nextId });
+    else openModal('chapter');
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* v0.2: help popup                                                    */
   /* ------------------------------------------------------------------ */
 
   function openHelp() {
@@ -359,7 +646,10 @@
     ghost = null;
     drag = null;
     pointer = null;
+    armedBooster = null;
+    boosterHover = null;
     helpScreen.classList.remove('hidden');
+    updateBoosterBar();
   }
 
   function closeHelp() {
@@ -381,6 +671,7 @@
     if (coinCountEl) coinCountEl.textContent = txt;
     if (titleCoinEl) titleCoinEl.textContent = txt;
     if (skinCoinCountEl) skinCoinCountEl.textContent = txt;
+    if (buyWalletEl && activeModal === 'buy') buyWalletEl.textContent = txt;
     ensureDailyQuiet();
     var claimable = false;
     var defs = Core.dailyMissions(profile.daily.date);
@@ -397,7 +688,6 @@
   }
 
   function ensureDailyQuiet() {
-    // date rollover without saving (pure check; ensureDaily() saves)
     if (!profile) return false;
     var today = Core.localDateKey();
     if (!profile.daily || profile.daily.date !== today) {
@@ -539,9 +829,20 @@
 
   function closeModal() {
     activeModal = null;
+    buyItemId = null;
     if (skinScreen) skinScreen.classList.add('hidden');
     if (achScreen) achScreen.classList.add('hidden');
     if (missionScreen) missionScreen.classList.add('hidden');
+    if (chapterScreen) chapterScreen.classList.add('hidden');
+    if (buyScreen) buyScreen.classList.add('hidden');
+  }
+
+  function hideAllModals() {
+    if (skinScreen) skinScreen.classList.add('hidden');
+    if (achScreen) achScreen.classList.add('hidden');
+    if (missionScreen) missionScreen.classList.add('hidden');
+    if (chapterScreen) chapterScreen.classList.add('hidden');
+    if (buyScreen) buyScreen.classList.add('hidden');
   }
 
   function openModal(name) {
@@ -552,10 +853,10 @@
     ghost = null;
     drag = null;
     pointer = null;
+    armedBooster = null;
+    boosterHover = null;
     activeModal = name;
-    if (skinScreen) skinScreen.classList.add('hidden');
-    if (achScreen) achScreen.classList.add('hidden');
-    if (missionScreen) missionScreen.classList.add('hidden');
+    hideAllModals();
     if (name === 'skin' && skinScreen) {
       skinScreen.classList.remove('hidden');
       renderSkins();
@@ -570,8 +871,39 @@
       ensureDailyQuiet();
       missionScreen.classList.remove('hidden');
       renderMissions();
+    } else if (name === 'chapter' && chapterScreen) {
+      chapterScreen.classList.remove('hidden');
+      renderChapterMap();
     }
     updateRewardHud();
+    updateBoosterBar();
+  }
+
+  function renderChapterMap() {
+    if (!chapterGrid) return;
+    var html = '';
+    var clearedCount = 0;
+    for (var i = 0; i < Core.CHAPTERS.length; i++) {
+      var ch = Core.CHAPTERS[i];
+      var rec = Core.chapterClearedInfo(profile, ch.id);
+      var unlocked = Core.isChapterUnlocked(profile, ch.id);
+      var isNext = unlocked && !rec;
+      if (rec) clearedCount++;
+      var starsHtml = '';
+      for (var s = 1; s <= 3; s++) starsHtml += '<span class="cc-star' + (rec && rec.stars >= s ? ' on' : '') + '">★</span>';
+      var tier = String(ch.tier || 'EASY').toLowerCase();
+      var tags = '<span class="cc-tier">' + ch.tier + '</span>';
+      if (ch.lockedTopRows) tags += '<span class="cc-sky">▲' + ch.lockedTopRows + '행</span>';
+      if (ch.ice && ch.ice.length) tags += '<span class="cc-ice">🧊' + ch.ice.length + '</span>';
+      html += '<button class="chapter-card' + (rec ? ' cleared' : '') + (isNext ? ' next' : '') + (unlocked ? '' : ' locked') + ' tier-' + tier + '" type="button" data-chapter="' + ch.id + '"' + (unlocked ? '' : ' aria-disabled="true"') + '>' +
+        '<div class="cc-top"><span class="cc-no">CH.' + ch.id + '</span><span class="cc-size">' + ch.board + '×' + ch.board + '</span></div>' +
+        '<div class="cc-name">' + (unlocked ? ch.name : '🔒 잠김') + '</div>' +
+        '<div class="cc-tags">' + tags + '</div>' +
+        '<div class="cc-stars">' + starsHtml + '</div>' +
+        '</button>';
+    }
+    chapterGrid.innerHTML = html;
+    if (chapterProgressEl) chapterProgressEl.textContent = clearedCount + ' / ' + Core.CHAPTERS.length;
   }
 
   function renderSkins() {
@@ -697,6 +1029,178 @@
     updateRewardHud();
   }
 
+  /* ------------------------------------------------------------------ */
+  /* v0.4 boosters: hammer · bomb · shuffle                              */
+  /* ------------------------------------------------------------------ */
+
+  function openBuyPopup(id) {
+    var def = Core.findBooster(id);
+    if (!def) return;
+    buyItemId = id;
+    closeHelp();
+    selectedSlot = null;
+    ghost = null;
+    drag = null;
+    pointer = null;
+    armedBooster = null;
+    boosterHover = null;
+    activeModal = 'buy';
+    hideAllModals();
+    buyIcoEl.textContent = def.icon;
+    buyTitleEl.textContent = def.name + ' 아이템이 없어요';
+    buyDescEl.textContent = def.desc + ' · ' + def.price + ' 코인으로 1개 구매할까요?';
+    buyWalletEl.textContent = formatScore(profile.coins || 0);
+    buyOkBtn.textContent = '구매 ' + def.price + ' 💰';
+    buyOkBtn.classList.toggle('locked', (profile.coins || 0) < def.price);
+    buyScreen.classList.remove('hidden');
+    Audio.ui();
+    updateBoosterBar();
+  }
+
+  function closeBuyPopup() {
+    if (activeModal === 'buy') activeModal = null;
+    if (buyScreen) buyScreen.classList.add('hidden');
+    buyItemId = null;
+    updateBoosterBar();
+  }
+
+  function confirmBuy() {
+    if (!buyItemId || !profile) return;
+    var id = buyItemId;
+    var res = Core.buyBooster(profile, id);
+    if (!res.ok) {
+      Audio.error();
+      if (res.reason === 'insufficient') {
+        showToast('💰', '코인이 부족해요', '필요 ' + res.booster.price + ' · 보유 ' + (profile.coins || 0) + ' · ' + res.missing + '개 부족', 'warn');
+      }
+      return;
+    }
+    saveProfile();
+    Audio.buy();
+    showToast(res.booster.icon, res.booster.name + ' 구매 완료!', '-' + res.spent + ' 코인 · 보유 ×' + res.count, 'item');
+    closeBuyPopup();
+    updateRewardHud();
+    updateHud();
+    onBoosterPress(id); // immediately arm (hammer/bomb) or apply (shuffle)
+  }
+
+  function onBoosterPress(id) {
+    if (mode !== 'play' || resolving || !state || state.gameOver) return;
+    if (tutorial.active) return;
+    Audio.unlock();
+    var def = Core.findBooster(id);
+    if (!def) return;
+    var count = Core.itemCount(profile, id);
+    if (count <= 0) { openBuyPopup(id); return; }
+    if (id === 'shuffle') { applyShuffleBooster(); return; }
+    if (armedBooster === id) {
+      armedBooster = null;
+      boosterHover = null;
+      Audio.ui();
+      updateBoosterBar();
+      return;
+    }
+    armedBooster = id;
+    boosterHover = null;
+    selectedSlot = null;
+    ghost = null;
+    drag = null;
+    pointer = null;
+    Audio.ui();
+    updateBoosterBar();
+  }
+
+  function applyShuffleBooster() {
+    var res = Core.shuffleTray(state);
+    if (!res.valid) { Audio.error(); return; }
+    var used = Core.consumeItem(profile, 'shuffle');
+    if (!used.ok) { Audio.error(); return; }
+    saveProfile();
+    Audio.shuffle();
+    Audio.vibrate(15);
+    showToast('🔄', '셔플!', '트레이 3개를 새 블록으로 교체했어요', 'item');
+    updateRewardHud();
+    updateHud();
+  }
+
+  function applyArmedBooster(r, c) {
+    if (!armedBooster || mode !== 'play' || resolving || !state || state.gameOver) return false;
+    var id = armedBooster;
+    var res = id === 'hammer' ? Core.useHammer(state, r, c) : Core.useBomb(state, r, c);
+    if (!res.valid) {
+      Audio.error();
+      addShake(2, 0.08);
+      return false;
+    }
+    Core.consumeItem(profile, id);
+    saveProfile();
+    armedBooster = null;
+    boosterHover = null;
+    viewBoard = state.board;
+    viewIce = state.ice ? Core.cloneLayer(state.ice) : null;
+    var L = renderer.layout;
+    var th = currentTheme();
+    var gold = th.fever || '#ffd43b';
+    if (id === 'hammer') {
+      var pt = renderer.cellCenter(r, c);
+      if (res.clearedCell) {
+        var hex = renderer.cellColorHex(res.clearedCell.color);
+        renderer.burstAt(pt.x, pt.y, hex, 16, { speed: 220, size: L.cell * 0.12, life: 0.6 });
+        renderer.ringAt(pt.x, pt.y, { from: L.cell * 0.2, to: L.cell * 1.4, life: 0.36, color: '#ffffff', width: 3 });
+        renderer.popupAt(pt.x, pt.y - L.cell * 0.3, '+' + res.scoreGained, { color: '#ffffff', size: 24, life: 0.8 });
+      }
+      if (res.iceHit) {
+        renderer.burstAt(pt.x, pt.y, '#bfeaff', 18, { speed: 240, size: L.cell * 0.12, life: 0.65 });
+        renderer.ringAt(pt.x, pt.y, { from: L.cell * 0.2, to: L.cell * 1.5, life: 0.4, color: '#9fe6ff', width: 3 });
+        renderer.popupAt(pt.x, pt.y - L.cell * 0.3, 'ICE BREAK!', { color: '#bfeaff', size: 18, life: 0.85 });
+      }
+      Audio.hammer();
+      if (res.iceHit) Audio.iceCrack();
+      Audio.vibrate(30);
+      addShake(6, 0.16);
+      hitstopUntil = Math.max(hitstopUntil, clock + 0.04);
+    } else {
+      var area = res.area;
+      var acx = L.boardX + (area.col + area.cols / 2) * L.cell;
+      var acy = L.boardY + (area.row + area.rows / 2) * L.cell;
+      Audio.bomb();
+      Audio.vibrate(60);
+      addShake(10, 0.28);
+      hitstopUntil = Math.max(hitstopUntil, clock + 0.07);
+      flash.color = gold;
+      flash.alpha = Math.max(flash.alpha, 0.4);
+      flash.decay = 3;
+      renderer.ringAt(acx, acy, { from: L.cell * 0.4, to: L.cell * 2.6, life: 0.48, color: gold, width: 6 });
+      for (var rr = area.row; rr < area.row + area.rows; rr++) {
+        for (var cc = area.col; cc < area.col + area.cols; cc++) {
+          var cp = renderer.cellCenter(rr, cc);
+          var col2 = 0;
+          for (var q = 0; q < res.cells.length; q++) if (res.cells[q].r === rr && res.cells[q].c === cc) col2 = res.cells[q].color;
+          var chx = col2 ? renderer.cellColorHex(col2) : gold;
+          renderer.burstAt(cp.x, cp.y, chx, 8, { speed: 200, size: L.cell * 0.11, life: 0.55 });
+        }
+      }
+      for (var ih = 0; ih < (res.iceHits || []).length; ih++) {
+        var h = res.iceHits[ih];
+        var ip = renderer.cellCenter(h.r, h.c);
+        renderer.burstAt(ip.x, ip.y, '#bfeaff', h.broken ? 14 : 8, { speed: 200, size: L.cell * 0.1, life: 0.55 });
+        if (h.broken) renderer.popupAt(ip.x, ip.y - L.cell * 0.4, 'ICE BREAK!', { color: '#bfeaff', size: 15, life: 0.8, rise: 18 });
+      }
+      if (res.iceHits && res.iceHits.length) Audio.iceCrack();
+      if (res.scoreGained > 0) renderer.popupAt(acx, acy, '+' + res.scoreGained, { color: gold, size: 28, life: 0.85 });
+    }
+    if (res.autoShuffled) showToast('🔄', '트레이 자동 셔플', '막혀서 새 블록으로 교체했어요', 'item');
+    updateRewardHud();
+    updateHud();
+    if (res.chapterComplete) pendingClear = { res: res, at: clock + 0.55 };
+    else if (res.chapterFailed) pendingFail = { res: res, at: clock + 0.45 };
+    return true;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* v0.2/v0.4: stage + expansion celebrations                           */
+  /* ------------------------------------------------------------------ */
+
   function flashStageRow() {
     if (!stageRow) return;
     stageRow.classList.remove('cleared');
@@ -724,7 +1228,6 @@
     addShake(6, 0.22);
     hitstopUntil = Math.max(hitstopUntil, clock + 0.05);
     renderer.ringAt(cx, cy, { from: L.cell * 0.6, to: L.boardSize * 0.82, life: 0.55, color: gold, width: 5 });
-    // bonus explosion: golden confetti across the board
     for (var i = 0; i < 16; i++) {
       var col = i % 2 === 0 ? gold : ((pal[i % (pal.length || 1)] || {}).base || '#ffffff');
       var bx = L.boardX + Math.random() * L.boardSize;
@@ -747,7 +1250,6 @@
         color: th.accent || '#00e5ff', size: 22, life: 1.25, rise: 14, delay: 0.32
       });
     }
-    // v0.3: stage clear coin payout + flying coins to the HUD badge
     if (res.stageCoins > 0) {
       addCoins(res.stageCoins);
       flyCoinsFromBoard(cx, cy, Math.min(8, 4 + list.length * 2));
@@ -757,6 +1259,45 @@
       });
     }
     flashStageRow();
+    updateHud();
+  }
+
+  function celebrateExpansion(res) {
+    var th = currentTheme();
+    var gold = th.fever || '#ffd43b';
+    var L = renderer.layout;
+    var exps = res.expansions || [];
+    if (!exps.length) return;
+    var rows = [];
+    for (var e = 0; e < exps.length; e++) {
+      for (var k = 0; k < exps[e].unlockedRows.length; k++) rows.push(exps[e].unlockedRows[k]);
+    }
+    expandAnim = { rows: rows, startAt: clock, dur: 1.05 };
+    if (anim) anim.displayLockedRows = res.lockedRows;
+    var totalRows = rows.length;
+    Audio.expand();
+    Audio.vibrate([0, 25, 35, 60, 35, 70]);
+    flash.color = gold;
+    flash.alpha = Math.max(flash.alpha, 0.34);
+    flash.decay = 2.3;
+    addShake(7, 0.26);
+    hitstopUntil = Math.max(hitstopUntil, clock + 0.06);
+    var cx = L.boardX + L.boardSize / 2;
+    var cy = L.boardY + L.boardSize * 0.4;
+    renderer.ringAt(cx, L.boardY + (res.lockedRows + totalRows * 0.5) * L.cell, { from: L.cell * 0.5, to: L.boardSize * 0.72, life: 0.6, color: gold, width: 5 });
+    renderer.popupAt(cx, cy - L.cell * 0.4, 'EXPANDED! +' + totalRows + ' ROWS!', { color: gold, size: Math.min(32, Math.max(22, L.cell * 0.9)), life: 1.35, rise: 20 });
+    if (res.expandCoins > 0) {
+      addCoins(res.expandCoins);
+      flyCoinsFromBoard(cx, cy, 5);
+      Audio.coinBig();
+      renderer.popupAt(cx, cy + L.cell * 0.75, 'COIN +' + res.expandCoins, { color: '#ffffff', size: 20, life: 1.15, rise: 18, delay: 0.24 });
+    }
+    for (var p = 0; p < rows.length; p++) {
+      var rowY = L.boardY + (rows[p] + 0.5) * L.cell;
+      for (var n2 = 0; n2 < 6; n2++) {
+        renderer.burstAt(L.boardX + Math.random() * L.boardSize, rowY, n2 % 2 ? gold : '#fff6bf', 10, { speed: 240, size: L.cell * 0.12, life: 0.9, up: 120, spread: L.cell * 0.6 });
+      }
+    }
     updateHud();
   }
 
@@ -798,16 +1339,12 @@
   /* ------------------------------------------------------------------ */
 
   function findTapAnchor(piece, r, c) {
-    // Pick the valid placement whose anchor is closest to "piece centred on the
-    // tapped cell". Candidates: the centred bounding box (even when its centre
-    // cell is empty, e.g. a 3x3 corner piece), every piece-cell alignment, and
-    // the tapped cell as the anchor's top-left.
     var wantR = r - Math.floor(piece.h / 2);
     var wantC = c - Math.floor(piece.w / 2);
     var bestAnchor = null;
     var bestDist = Infinity;
     function consider(ar, ac) {
-      if (!Core.canPlace(state.board, piece, ar, ac)) return;
+      if (!canPlaceState(piece, ar, ac)) return;
       var d = Math.abs(ar - wantR) + Math.abs(ac - wantC);
       if (d < bestDist) { bestDist = d; bestAnchor = { row: ar, col: ac }; }
     }
@@ -821,13 +1358,13 @@
 
   function attemptPlace(slotIndex, row, col) {
     if (mode !== 'play' || resolving || !state || state.gameOver) return false;
+    if (armedBooster) return false;
     if (slotIndex < 0 || slotIndex > 2) return false;
     var piece = state.tray[slotIndex];
     if (!piece) return false;
-    if (!Core.canPlace(state.board, piece, row, col)) return false;
+    if (!canPlaceState(piece, row, col)) return false;
 
-    // v0.2 tutorial: only the guided line-clearing move is accepted; anything
-    // else gently bounces back so the board stays tutorial-ready.
+    // v0.2 tutorial: only the guided line-clearing move is accepted
     if (tutorial.active) {
       var tpv = Core.previewPlacement(state, piece, row, col);
       if (!tpv || tpv.linesCleared < 1) {
@@ -863,8 +1400,13 @@
   function startResolution(res) {
     resolving = true;
     viewBoard = Core.cloneBoard(res.preClearBoard);
+    viewIce = res.preIce ? Core.cloneLayer(res.preIce) : (state.ice ? Core.cloneLayer(state.ice) : null);
     var scoreBefore = res.scoreBefore != null ? res.scoreBefore : (res.totalScore - res.scoreGained);
-    anim = { waves: res.waves, index: -1, nextAt: clock, endAt: 0, result: res, displayScore: scoreBefore, stageCelebrated: false };
+    anim = {
+      waves: res.waves, index: -1, nextAt: clock, endAt: 0, result: res,
+      displayScore: scoreBefore, stageCelebrated: false, expandCelebrated: false,
+      displayLockedRows: res.lockedRowsBefore != null ? res.lockedRowsBefore : (state.lockedRows || 0)
+    };
     pendingTutorialClear = !!(tutorial.active && res.linesCleared > 0);
     Audio.tick();
     Audio.vibrate(10);
@@ -917,13 +1459,41 @@
         width: 2.5
       });
     }
+
+    // v0.4 ice: this wave cracks / breaks adjacent ice cells
+    if (wave.iceHits && wave.iceHits.length) {
+      var brokenN = 0, brokenX = 0, brokenY = 0, firstBreak = null;
+      var crackedN = 0, crackedX = 0, crackedY = 0, firstCrack = null;
+      for (var ih = 0; ih < wave.iceHits.length; ih++) {
+        var hit = wave.iceHits[ih];
+        if (viewIce) viewIce[hit.r][hit.c] = hit.to;
+        var ip = renderer.cellCenter(hit.r, hit.c);
+        renderer.burstAt(ip.x, ip.y, '#bfeaff', hit.broken ? 16 : 8, { speed: 200, size: L.cell * 0.105, life: 0.55 });
+        renderer.ringAt(ip.x, ip.y, { from: L.cell * 0.2, to: L.cell * (hit.broken ? 1.2 : 0.85), life: 0.34, color: '#9fe6ff', width: 2.5 });
+        if (hit.broken) {
+          brokenN++;
+          brokenX += ip.x; brokenY += ip.y;
+          if (!firstBreak) firstBreak = ip;
+        } else {
+          crackedN++;
+          crackedX += ip.x; crackedY += ip.y;
+          if (!firstCrack) firstCrack = ip;
+        }
+      }
+      // one consolidated label per wave so multi-ice hits never jumble together
+      if (brokenN === 1 && firstBreak) renderer.popupAt(firstBreak.x, firstBreak.y - L.cell * 0.45, 'ICE BREAK!', { color: '#bfeaff', size: 15, life: 0.8, rise: 18 });
+      else if (brokenN > 1) renderer.popupAt(brokenX / brokenN, brokenY / brokenN - L.cell * 0.5, 'ICE BREAK \u00d7' + brokenN, { color: '#bfeaff', size: 17, life: 0.9, rise: 18 });
+      if (crackedN === 1 && firstCrack) renderer.popupAt(firstCrack.x, firstCrack.y - L.cell * 0.35, 'CRACK!', { color: '#bfeaff', size: 13, life: 0.6, rise: 14 });
+      else if (crackedN > 1) renderer.popupAt(crackedX / crackedN, crackedY / crackedN - L.cell * 0.4, 'CRACK \u00d7' + crackedN, { color: '#bfeaff', size: 14, life: 0.7, rise: 14 });
+      Audio.iceCrack();
+    }
+
     if (!n) return;
     var cx = sumX / n, cy = sumY / n;
 
     a.displayScore += wave.points;
     scoreEl.textContent = formatScore(a.displayScore);
 
-    // v0.3: wave coin payout (line / ENERGY CHAIN / bomb) -> flying coin pop to the HUD badge
     if (wave.coins > 0) {
       addCoins(wave.coins);
       flyCoinsFromBoard(cx, cy, Math.min(6, Math.max(2, Math.round(wave.coins / 2))));
@@ -980,9 +1550,15 @@
       a.index++;
       detonateWave(a, a.index);
       a.nextAt = clock + interval;
-      if (a.index === a.waves.length - 1 && a.result.stageCleared && !a.stageCelebrated) {
-        a.stageCelebrated = true;
-        celebrateStage(a.result);
+      if (a.index === a.waves.length - 1) {
+        if (a.result.stageCleared && !a.stageCelebrated) {
+          a.stageCelebrated = true;
+          celebrateStage(a.result);
+        }
+        if (a.result.expansions && a.result.expansions.length && !a.expandCelebrated) {
+          a.expandCelebrated = true;
+          celebrateExpansion(a.result);
+        }
       }
     }
     if (a.index >= a.waves.length - 1) {
@@ -996,6 +1572,7 @@
     resolving = false;
     anim = null;
     viewBoard = state.board;
+    viewIce = state.ice ? Core.cloneLayer(state.ice) : null;
     if (state.score > best) {
       best = state.score;
       isNewBest = true;
@@ -1007,13 +1584,17 @@
       pendingTutorialClear = false;
       completeTutorial();
     }
-    if (res.gameOver) {
+    if (res.autoShuffled) showToast('🔄', '트레이 자동 셔플', '막혀서 새 블록으로 교체했어요', 'item');
+    if (state.mode === 'chapter') {
+      if (res.chapterComplete) { showChapterClear(res); return; }
+      if (res.chapterFailed) { showChapterFail(res); return; }
+    } else if (res.gameOver) {
       pendingGameOverAt = clock + 0.55;
     }
   }
 
   /* ------------------------------------------------------------------ */
-  /* Pointer input: drag & drop + tap-select placement                  */
+  /* Pointer input: drag & drop + tap-select placement + booster taps   */
   /* ------------------------------------------------------------------ */
 
   function getPos(e) {
@@ -1023,7 +1604,6 @@
 
   function liftFor(pointerType) {
     var cell = renderer.layout ? renderer.layout.cell : 40;
-    // Finger occlusion offset: the dragged piece floats 1.15 cells above the finger.
     if (pointerType === 'touch' || pointerType === 'pen') return cell * 1.15;
     return cell * 0.15;
   }
@@ -1039,9 +1619,8 @@
     var cell = renderer.layout.cell;
     var col = Math.round((topX - renderer.layout.boardX) / cell);
     var row = Math.round((topY - renderer.layout.boardY) / cell);
-    // reuse the last preview while the pointer stays on the same cell
     if (ghost && ghost.piece === piece && ghost.row === row && ghost.col === col) return;
-    var valid = Core.canPlace(state.board, piece, row, col);
+    var valid = canPlaceState(piece, row, col);
     ghost = {
       piece: piece, row: row, col: col, valid: valid,
       preview: valid ? Core.previewPlacement(state, piece, row, col) : null
@@ -1053,6 +1632,12 @@
     Audio.unlock();
     if (mode !== 'play' || resolving || !state || state.gameOver) return;
     var p = getPos(e);
+    if (armedBooster) {
+      e.preventDefault();
+      var cellB = renderer.cellAt(p.x, p.y);
+      if (cellB) applyArmedBooster(cellB.r, cellB.c);
+      return;
+    }
     var slot = renderer.slotAt(p.x, p.y);
     if (slot >= 0) {
       e.preventDefault();
@@ -1086,8 +1671,13 @@
 
   function onPointerMove(e) {
     var p = getPos(e);
+    if (armedBooster) {
+      if (e.pointerType === 'mouse' || e.pointerType === 'pen') {
+        boosterHover = renderer.cellAt(p.x, p.y);
+      }
+      return;
+    }
     if (!pointer || e.pointerId !== pointer.pointerId) {
-      // Mouse hover preview when a tray piece is selected
       if (e.pointerType === 'mouse' && mode === 'play' && !resolving && selectedSlot != null && state && state.tray[selectedSlot]) {
         var cellHover = renderer.cellAt(p.x, p.y);
         var pieceSel = state.tray[selectedSlot];
@@ -1158,7 +1748,7 @@
   }
 
   function onPointerLeave(e) {
-    if (e.pointerType === 'mouse' && !pointer) ghost = null;
+    if (e.pointerType === 'mouse' && !pointer) { ghost = null; boosterHover = null; }
   }
 
   /* ------------------------------------------------------------------ */
@@ -1171,11 +1761,30 @@
     var livePreview = (mode === 'play' && ghost && ghost.valid && ghost.preview) ? ghost.preview : null;
     var softPreview = null;
     if (!livePreview && mode === 'play' && tutorial.active && tutorialPreview && !drag) softPreview = tutorialPreview;
+    var playing = !!state && mode !== 'title';
+    var lockedRows = 0;
+    if (playing) {
+      lockedRows = (resolving && anim && anim.displayLockedRows != null) ? anim.displayLockedRows : (state.lockedRows || 0);
+    }
+    var expand = null;
+    if (expandAnim && mode === 'play') {
+      var k = (clock - expandAnim.startAt) / expandAnim.dur;
+      if (k >= 1) expandAnim = null;
+      else expand = { rows: expandAnim.rows, k: Math.max(0, k) };
+    }
+    var iceLayer = null;
+    if (playing) {
+      iceLayer = (resolving && viewIce) ? viewIce : (state.ice || null);
+    }
     return {
       time: clock,
       mode: mode,
       board: viewBoard,
       tray: tray,
+      ice: iceLayer,
+      lockedRows: lockedRows,
+      expand: expand,
+      booster: (mode === 'play' && !resolving && armedBooster) ? { id: armedBooster, hover: boosterHover } : null,
       selectedSlot: selectedSlot,
       draggingSlot: drag ? drag.slotIndex : -1,
       drag: drag ? { piece: drag.piece, topX: drag.topX, topY: drag.topY } : null,
@@ -1207,29 +1816,39 @@
     var frozen = paused || clock < hitstopUntil;
     if (!frozen) {
       renderer.updateFx(dt);
-      if (mouseHoverGhostNeedsRefresh) mouseHoverGhostNeedsRefresh = false;
       if (resolving) processAnimation();
     }
     if (!paused) {
       if (shake.time < shake.dur) shake.time += dt;
       if (flash.alpha > 0) flash.alpha = Math.max(0, flash.alpha - flash.decay * dt);
+      if (expandAnim && clock - expandAnim.startAt > expandAnim.dur) expandAnim = null;
       if (pendingGameOverAt && clock >= pendingGameOverAt) {
         pendingGameOverAt = 0;
         showGameOver();
+      }
+      if (pendingClear && clock >= pendingClear.at) {
+        var pc = pendingClear;
+        pendingClear = null;
+        showChapterClear(pc.res);
+      }
+      if (pendingFail && clock >= pendingFail.at) {
+        var pf = pendingFail;
+        pendingFail = null;
+        showChapterFail(pf.res);
       }
     }
     renderer.draw(sceneNow());
     window.requestAnimationFrame(frame);
   }
-  var mouseHoverGhostNeedsRefresh = false;
 
   /* ------------------------------------------------------------------ */
   /* Boot                                                                */
   /* ------------------------------------------------------------------ */
 
   function bindUI() {
-    playBtn.addEventListener('click', function () { Audio.ui(); startGame(); });
-    retryBtn.addEventListener('click', function () { Audio.ui(); startGame(); });
+    playBtn.addEventListener('click', function () { Audio.ui(); startGame({ chapter: Core.nextChapterToPlay(profile) }); });
+    if (infiniteBtn) infiniteBtn.addEventListener('click', function () { Audio.ui(); startGame({ infinite: true }); });
+    retryBtn.addEventListener('click', function () { Audio.ui(); startGame({ infinite: true }); });
     reviveBtn.addEventListener('click', function () { Audio.ui(); doRevive(); });
     muteBtn.addEventListener('click', function () {
       Audio.unlock();
@@ -1244,13 +1863,21 @@
     if (helpTutorialBtn) helpTutorialBtn.addEventListener('click', function () {
       Audio.ui();
       closeHelp();
-      startGame({ tutorial: true });
+      startGame({ chapter: 1, tutorial: true });
     });
     if (helpScreen) helpScreen.addEventListener('click', function (e) {
       if (e.target === helpScreen) closeHelp();
     });
 
-    // v0.3: tool buttons (skin shop · achievements · daily missions)
+    // chapter clear / fail screens
+    if (nextChapterBtn) nextChapterBtn.addEventListener('click', function () { Audio.ui(); goNextChapter(); });
+    if (clearRetryBtn) clearRetryBtn.addEventListener('click', function () { Audio.ui(); if (lastClearInfo) startGame({ chapter: lastClearInfo.chapterId }); });
+    if (clearMapBtn) clearMapBtn.addEventListener('click', function () { Audio.ui(); openModal('chapter'); });
+    if (continueBtn) continueBtn.addEventListener('click', function () { Audio.ui(); doContinue(); });
+    if (failRetryBtn) failRetryBtn.addEventListener('click', function () { Audio.ui(); if (state && state.chapter) startGame({ chapter: state.chapter.id }); });
+    if (failMapBtn) failMapBtn.addEventListener('click', function () { Audio.ui(); openModal('chapter'); });
+
+    // v0.3/v0.4 tool buttons
     function bindTool(btn, name) {
       if (!btn) return;
       btn.addEventListener('click', function () {
@@ -1265,12 +1892,19 @@
     bindTool(titleAchBtn, 'ach');
     bindTool(missionBtn, 'mission');
     bindTool(titleMissionBtn, 'mission');
+    bindTool(chapterBtn, 'chapter');
+    bindTool(titleChapterBtn, 'chapter');
     if (skinCloseBtn) skinCloseBtn.addEventListener('click', function () { Audio.ui(); closeModal(); });
     if (achCloseBtn) achCloseBtn.addEventListener('click', function () { Audio.ui(); closeModal(); });
     if (missionCloseBtn) missionCloseBtn.addEventListener('click', function () { Audio.ui(); closeModal(); });
+    if (chapterCloseBtn) chapterCloseBtn.addEventListener('click', function () { Audio.ui(); closeModal(); });
     if (skinScreen) skinScreen.addEventListener('click', function (e) { if (e.target === skinScreen) closeModal(); });
     if (achScreen) achScreen.addEventListener('click', function (e) { if (e.target === achScreen) closeModal(); });
     if (missionScreen) missionScreen.addEventListener('click', function (e) { if (e.target === missionScreen) closeModal(); });
+    if (chapterScreen) chapterScreen.addEventListener('click', function (e) { if (e.target === chapterScreen) closeModal(); });
+    if (buyScreen) buyScreen.addEventListener('click', function (e) { if (e.target === buyScreen) closeBuyPopup(); });
+    if (buyCancelBtn) buyCancelBtn.addEventListener('click', function () { Audio.ui(); closeBuyPopup(); });
+    if (buyOkBtn) buyOkBtn.addEventListener('click', function () { Audio.unlock(); confirmBuy(); });
     if (skinList) skinList.addEventListener('click', function (e) {
       var btn = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
       if (!btn) return;
@@ -1282,6 +1916,28 @@
       if (!btn) return;
       Audio.unlock();
       claimMission(btn.getAttribute('data-claim'));
+    });
+    if (chapterGrid) chapterGrid.addEventListener('click', function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest('[data-chapter]') : null;
+      if (!btn) return;
+      var cid = Number(btn.getAttribute('data-chapter'));
+      Audio.unlock();
+      if (!Core.isChapterUnlocked(profile, cid)) {
+        Audio.error();
+        showToast('🔒', '잠긴 챕터', '이전 챕터를 먼저 클리어하세요', 'warn');
+        return;
+      }
+      Audio.ui();
+      closeModal();
+      startGame({ chapter: cid });
+    });
+
+    // v0.4 booster bar
+    if (boosterBar) boosterBar.addEventListener('click', function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest('.booster-btn') : null;
+      if (!btn) return;
+      Audio.unlock();
+      onBoosterPress(btn.getAttribute('data-item'));
     });
 
     canvas.addEventListener('pointerdown', onPointerDown);
@@ -1299,8 +1955,9 @@
     }
     window.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
-        if (activeModal !== null) { closeModal(); return; }
+        if (activeModal !== null) { if (activeModal === 'buy') closeBuyPopup(); else closeModal(); return; }
         if (helpOpen) { closeHelp(); return; }
+        if (armedBooster) { armedBooster = null; boosterHover = null; updateBoosterBar(); return; }
         selectedSlot = null; ghost = null; drag = null; pointer = null;
       }
     });
@@ -1317,7 +1974,9 @@
     muteBtn = document.getElementById('muteBtn');
     titleScreen = document.getElementById('titleScreen');
     playBtn = document.getElementById('playBtn');
+    playSubEl = document.getElementById('playSub');
     titleBestEl = document.getElementById('titleBest');
+    infiniteBtn = document.getElementById('infiniteBtn');
     gameOverScreen = document.getElementById('gameOverScreen');
     finalScoreEl = document.getElementById('finalScore');
     finalBestEl = document.getElementById('finalBest');
@@ -1328,6 +1987,14 @@
     stageLabel = document.getElementById('stageLabel');
     stageFill = document.getElementById('stageFill');
     stageTargetEl = document.getElementById('stageTarget');
+    chapterRow = document.getElementById('chapterRow');
+    chapterLabel = document.getElementById('chapterLabel');
+    chapterTitleEl = document.getElementById('chapterTitle');
+    movesLabelEl = document.getElementById('movesLabel');
+    movesCountEl = document.getElementById('movesCount');
+    chapterObjs = document.getElementById('chapterObjs');
+    boosterBar = document.getElementById('boosterBar');
+    boosterHintEl = document.getElementById('boosterHint');
     finalStageEl = document.getElementById('finalStage');
     finalStagePctEl = document.getElementById('finalStagePct');
     helpBtn = document.getElementById('helpBtn');
@@ -1341,9 +2008,11 @@
     skinBtn = document.getElementById('skinBtn');
     achBtn = document.getElementById('achBtn');
     missionBtn = document.getElementById('missionBtn');
+    chapterBtn = document.getElementById('chapterBtn');
     titleSkinBtn = document.getElementById('titleSkinBtn');
     titleAchBtn = document.getElementById('titleAchBtn');
     titleMissionBtn = document.getElementById('titleMissionBtn');
+    titleChapterBtn = document.getElementById('titleChapterBtn');
     skinScreen = document.getElementById('skinScreen');
     skinList = document.getElementById('skinList');
     skinCloseBtn = document.getElementById('skinCloseBtn');
@@ -1357,6 +2026,35 @@
     missionList = document.getElementById('missionList');
     missionDateEl = document.getElementById('missionDate');
     missionCloseBtn = document.getElementById('missionCloseBtn');
+    chapterScreen = document.getElementById('chapterScreen');
+    chapterGrid = document.getElementById('chapterGrid');
+    chapterProgressEl = document.getElementById('chapterProgress');
+    chapterCloseBtn = document.getElementById('chapterCloseBtn');
+    chapterClearScreen = document.getElementById('chapterClearScreen');
+    clearChapterEl = document.getElementById('clearChapter');
+    clearNameEl = document.getElementById('clearName');
+    clearStarsEl = document.getElementById('clearStars');
+    clearScoreEl = document.getElementById('clearScore');
+    clearCoinsEl = document.getElementById('clearCoins');
+    clearItemsEl = document.getElementById('clearItems');
+    nextChapterBtn = document.getElementById('nextChapterBtn');
+    clearRetryBtn = document.getElementById('clearRetryBtn');
+    clearMapBtn = document.getElementById('clearMapBtn');
+    chapterFailScreen = document.getElementById('chapterFailScreen');
+    failTitleEl = document.getElementById('failTitle');
+    failSubEl = document.getElementById('failSub');
+    failScoreEl = document.getElementById('failScore');
+    failObjsEl = document.getElementById('failObjs');
+    continueBtn = document.getElementById('continueBtn');
+    failRetryBtn = document.getElementById('failRetryBtn');
+    failMapBtn = document.getElementById('failMapBtn');
+    buyScreen = document.getElementById('boosterBuyScreen');
+    buyIcoEl = document.getElementById('buyIco');
+    buyTitleEl = document.getElementById('buyTitle');
+    buyDescEl = document.getElementById('buyDesc');
+    buyWalletEl = document.getElementById('buyWallet');
+    buyOkBtn = document.getElementById('buyOkBtn');
+    buyCancelBtn = document.getElementById('buyCancelBtn');
     toastLayer = document.getElementById('toastLayer');
     coinLayer = document.getElementById('coinLayer');
 
@@ -1389,16 +2087,47 @@
       get profile() { return profile; },
       get best() { return best; },
       get clock() { return clock; },
+      get armedBooster() { return armedBooster; },
+      get boosterHover() { return boosterHover; },
+      get expandAnim() { return expandAnim; },
+      get lastClearInfo() { return lastClearInfo; },
+      get viewIce() { return viewIce; },
       startGame: startGame,
-      startTutorial: function () { startGame({ tutorial: true }); },
+      startChapter: function (n) { startGame({ chapter: n }); },
+      startInfinite: function () { startGame({ infinite: true }); },
+      startTutorial: function () { startGame({ chapter: 1, tutorial: true }); },
       openHelp: openHelp,
       closeHelp: closeHelp,
       openModal: openModal,
       closeModal: closeModal,
       onSkinAction: onSkinAction,
       claimMission: claimMission,
+      booster: onBoosterPress,
+      useBoosterAt: applyArmedBooster,
+      useShuffle: applyShuffleBooster,
+      confirmBuy: confirmBuy,
+      cancelBuy: closeBuyPopup,
+      openBuyPopup: openBuyPopup,
+      continueChapter: doContinue,
+      nextChapter: goNextChapter,
       setCoins: function (v) { profile.coins = Math.max(0, Math.floor(Number(v) || 0)); saveProfile(); updateRewardHud(); if (activeModal === 'skin') renderSkins(); },
       addCoins: function (n) { addCoins(n); },
+      giveItem: function (id, n) { Core.addItem(profile, id, n); saveProfile(); updateRewardHud(); updateHud(); },
+      setItem: function (id, n) { if (profile.items) profile.items[id] = Math.max(0, Math.floor(Number(n) || 0)); saveProfile(); updateRewardHud(); updateHud(); },
+      setMoves: function (n) { if (state) { state.moves = Math.max(0, Math.floor(Number(n) || 0)); updateHud(); } },
+      setScore: function (v) { if (state) { state.score = Math.max(0, Math.floor(Number(v) || 0)); updateHud(); } },
+      setProgress: function (patch) {
+        if (state && state.chapterStats && patch) {
+          for (var k in patch) if (Object.prototype.hasOwnProperty.call(patch, k)) state.chapterStats[k] = patch[k];
+          updateHud();
+        }
+      },
+      setChapters: function (list) { Core.setChapters(list); },
+      setChapterCleared: function (id, stars, opts) {
+        var rec = Core.applyChapterClear(profile, id, { stars: stars || 3, movesLeft: (opts && opts.movesLeft) || 5, score: (opts && opts.score) || 2000 });
+        saveProfile(); updateRewardHud(); updateHud(); updateTitlePlay();
+        return rec;
+      },
       setDaily: function (p) {
         ensureDaily();
         if (p) for (var k in p) if (Object.prototype.hasOwnProperty.call(p, k)) profile.daily.progress[k] = p[k];
@@ -1414,6 +2143,11 @@
         state.board = Core.boardFromRows(rows);
         viewBoard = state.board;
       },
+      setIce: function (cells, hp) {
+        var n = state.board.length;
+        state.ice = Core.iceFromCells(n, cells || [], hp || Core.ICE_HP);
+        viewIce = Core.cloneLayer(state.ice);
+      },
       givePiece: function (slot, shapeId, color, bomb) {
         state.tray[slot] = bomb ? Core.makeBombPiece() : Core.makePiece(shapeId, color);
       },
@@ -1423,7 +2157,7 @@
         state.stage = stage || 1;
         state.stageFloor = floor || 0;
       },
-      refresh: function () { viewBoard = state.board; updateHud(); },
+      refresh: function () { viewBoard = state.board; viewIce = state.ice ? Core.cloneLayer(state.ice) : null; updateHud(); },
       selectSlot: function (i) { selectedSlot = (i == null || i < 0) ? null : i; ghost = null; },
       screenPos: function (kind, a, b) {
         var L = renderer.layout;
@@ -1441,10 +2175,11 @@
   }
 
   function boot() {
-    loadSeason().then(function () {
+    var p1 = loadSeason();
+    var p2 = loadChapters();
+    Promise.all([p1, p2]).then(function () {
       try { init(); }
       catch (err) {
-        // Surface startup errors on screen for QA (never hide a crash).
         document.body.insertAdjacentHTML('beforeend',
           '<pre style="position:fixed;left:8px;bottom:8px;color:#ff6b8a;font-size:11px;z-index:99;">' +
           String(err && err.stack || err) + '</pre>');

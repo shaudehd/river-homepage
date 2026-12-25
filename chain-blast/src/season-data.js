@@ -1,11 +1,11 @@
 /* AUTO-GENERATED from data/seasons/s01-neon-tokyo.json (offline fallback embedded for file:// play).
- * Kept in sync by tests/test_season_data.py — edit the JSON and regenerate. */
+ * Regenerate from the JSON — tests/run_tests.py checks this file matches the JSON. */
 window.CHAIN_BLAST_SEASONS = {
   "id": "s01-neon-tokyo",
   "season": 1,
   "name": "NEON TOKYO",
   "subtitle": "Season 1 — Neon Tokyo",
-  "version": "0.3",
+  "version": "0.4",
   "status": "active",
   "theme": {
     "background": "#050816",

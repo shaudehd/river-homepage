@@ -227,6 +227,72 @@
       }
     },
 
+    // v0.4 — hammer booster smash: woody thud + glassy tick
+    hammer: function () {
+      unlock();
+      tone({ freq: 180, toFreq: 60, dur: 0.16, type: 'square', gain: 0.16, lowpass: 1100 });
+      noise({ dur: 0.12, freq: 1800, gain: 0.14 });
+      tone({ freq: note(79), dur: 0.12, type: 'triangle', gain: 0.08, delay: 0.04 });
+    },
+
+    // v0.4 — ice hit: crystal crack / glass shatter
+    iceCrack: function () {
+      unlock();
+      noise({ dur: 0.09, freq: 5200, gain: 0.1, filterType: 'highpass' });
+      tone({ freq: note(96), dur: 0.08, type: 'triangle', gain: 0.07 });
+      tone({ freq: note(101), dur: 0.12, type: 'sine', gain: 0.05, delay: 0.03 });
+    },
+
+    // v0.4 — shuffle: quick card riffle sweep
+    shuffle: function () {
+      unlock();
+      for (var i = 0; i < 4; i++) {
+        noise({ dur: 0.05, freq: 2400 + i * 600, gain: 0.05, filterType: 'bandpass', delay: i * 0.045 });
+        tone({ freq: note(72 + i * 2), dur: 0.07, type: 'triangle', gain: 0.06, delay: i * 0.045 });
+      }
+    },
+
+    // v0.4 — expanding grid: ratchet click + rising whoosh
+    expand: function () {
+      unlock();
+      tone({ freq: note(48), toFreq: note(72), dur: 0.5, type: 'sawtooth', gain: 0.09, attack: 0.04, lowpass: 1400 });
+      tone({ freq: note(72), toFreq: note(84), dur: 0.42, type: 'triangle', gain: 0.1, attack: 0.03, delay: 0.06 });
+      tone({ freq: note(96), dur: 0.3, type: 'sine', gain: 0.07, delay: 0.3 });
+      noise({ dur: 0.4, freq: 4200, gain: 0.05, filterType: 'highpass', delay: 0.04 });
+      noise({ dur: 0.05, freq: 900, gain: 0.14, delay: 0.0 });
+    },
+
+    // v0.4 — chapter clear: big fanfare
+    chapterClear: function () {
+      unlock();
+      var seq = [60, 64, 67, 72, 76, 79, 84];
+      for (var i = 0; i < seq.length; i++) {
+        tone({ freq: note(seq[i]), dur: 0.26, type: 'triangle', gain: 0.14, delay: i * 0.07 });
+        tone({ freq: note(seq[i] + 7), dur: 0.2, type: 'sine', gain: 0.06, delay: i * 0.07 + 0.01 });
+      }
+      tone({ freq: note(88), dur: 0.8, type: 'sine', gain: 0.11, delay: 0.5 });
+      tone({ freq: note(91), dur: 0.8, type: 'sine', gain: 0.08, delay: 0.56 });
+      noise({ dur: 0.5, freq: 6000, gain: 0.06, filterType: 'highpass', delay: 0.05 });
+    },
+
+    // v0.4 — chapter fail (out of moves)
+    fail: function () {
+      unlock();
+      var seq = [64, 60, 57, 52];
+      for (var i = 0; i < seq.length; i++) {
+        tone({ freq: note(seq[i]), dur: 0.24, type: 'triangle', gain: 0.11, delay: i * 0.12 });
+      }
+      tone({ freq: note(40), dur: 0.36, type: 'sine', gain: 0.08, delay: 0.36 });
+    },
+
+    // v0.4 — star ding on the chapter clear screen
+    star: function (i) {
+      unlock();
+      var base = 84 + (i || 0) * 4;
+      tone({ freq: note(base), dur: 0.2, type: 'triangle', gain: 0.12 });
+      tone({ freq: note(base + 7), dur: 0.24, type: 'sine', gain: 0.08, delay: 0.03 });
+    },
+
     error: function () {
       unlock();
       tone({ freq: 190, toFreq: 120, dur: 0.11, type: 'sawtooth', gain: 0.07, lowpass: 800 });

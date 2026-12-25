@@ -1,11 +1,16 @@
 /*
- * CHAIN BLAST — Core logic (v0.3)
- * Pure game rules: 8x8 board, line clears, ENERGY CHAIN domino clusters,
- * COMBO multiplier, FEVER gauge, smart spawn fairness, revive.
+ * CHAIN BLAST — Core logic (v0.4)
+ * Pure game rules: line clears, ENERGY CHAIN domino clusters, COMBO multiplier,
+ * FEVER gauge, smart spawn fairness, revive.
  * v0.2 adds: side-effect-free placement preview (drag predictive highlight),
  * STAGE goal progression with clearing bonus, and the first-game tutorial setup.
  * v0.3 adds: coin economy (line / chain / stage payouts), block skins catalog,
  * achievements with progress, and date-seeded daily missions + profile helpers.
+ * v0.4 adds: 12-chapter campaign (variable 8x8 / 10x10 / 12x12 boards, MOVES
+ * budget, objectives: score / lines / color / chain / ice, 1-3 stars), ice
+ * obstacle layer (2 hits), locked sky rows that unlock and expand the board
+ * as lines/chains break through, and exactly 3 booster items (hammer, bomb,
+ * shuffle) with coin purchase helpers + chapter/profile persistence.
  *
  * No DOM, no timers: runs in the browser as window.ChainBlastCore and in
  * tests (QuickJS/Node) via module.exports.
@@ -17,12 +22,41 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var BOARD_SIZE = 8;
+  var BOARD_SIZE = 8; // default board width/height (variable boards: board.length)
   var EMPTY = 0;
   var COLOR_COUNT = 4; // 1..4
   var BOMB_COLOR = 9;  // sentinel colour for the 3x3 MEGA BOMB piece (never stored on the board)
+  var ICE_HP = 2;      // an ice cell takes 2 hits to break
+
+  var COLOR_NAMES = { 1: '시안', 2: '마젠타', 3: '앰버', 4: '에메랄드' };
 
   var DIRS4 = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+
+  function boardSizeOf(board) { return (board && board.length) ? board.length : BOARD_SIZE; }
+  function lockedOf(v) { return (typeof v === 'number' && v > 0) ? Math.floor(v) : 0; }
+
+  // v0.4 chapters come from data/chapters.json -> src/chapters.js (window.CHAIN_BLAST_CHAPTERS).
+  var CH_ROOT = (typeof globalThis !== 'undefined') ? globalThis : (typeof window !== 'undefined' ? window : {});
+  function loadChapters() {
+    var src = CH_ROOT.CHAIN_BLAST_CHAPTERS;
+    if (src && Array.isArray(src.chapters)) return src.chapters.slice();
+    if (Array.isArray(src)) return src.slice();
+    return [];
+  }
+  var CHAPTERS = loadChapters();
+
+  function getChapter(id) {
+    var n = Number(id);
+    for (var i = 0; i < CHAPTERS.length; i++) if (CHAPTERS[i].id === n) return CHAPTERS[i];
+    return null;
+  }
+
+  function setChapters(list) {
+    if (!Array.isArray(list) || !list.length) return CHAPTERS.length;
+    CHAPTERS.length = 0;
+    for (var i = 0; i < list.length; i++) CHAPTERS.push(list[i]);
+    return CHAPTERS.length;
+  }
 
   // Default tuning (mirrors data/seasons/s01-neon-tokyo.json -> rules).
   var DEFAULT_RULES = {
@@ -111,26 +145,80 @@
   /* Board helpers                                                       */
   /* ------------------------------------------------------------------ */
 
-  function emptyBoard() {
+  function emptyBoard(size) {
+    var n = (typeof size === 'number' && size > 0) ? Math.floor(size) : BOARD_SIZE;
     var b = [];
-    for (var r = 0; r < BOARD_SIZE; r++) {
-      var row = new Array(BOARD_SIZE);
-      for (var c = 0; c < BOARD_SIZE; c++) row[c] = EMPTY;
+    for (var r = 0; r < n; r++) {
+      var row = new Array(n);
+      for (var c = 0; c < n; c++) row[c] = EMPTY;
       b.push(row);
     }
     return b;
+  }
+
+  function emptyIce(size) {
+    var n = (typeof size === 'number' && size > 0) ? Math.floor(size) : BOARD_SIZE;
+    var layer = [];
+    for (var r = 0; r < n; r++) {
+      var row = new Array(n);
+      for (var c = 0; c < n; c++) row[c] = 0;
+      layer.push(row);
+    }
+    return layer;
+  }
+
+  function iceFromCells(size, cells, hp) {
+    // cells: [[r, c], ...] or [{r, c}, ...] -> ice layer with `hp` hits (default ICE_HP) in bounds.
+    var n = (typeof size === 'number' && size > 0) ? Math.floor(size) : BOARD_SIZE;
+    var layer = emptyIce(n);
+    var h = (typeof hp === 'number' && hp > 0) ? Math.floor(hp) : ICE_HP;
+    if (!cells || !cells.length) return layer;
+    for (var i = 0; i < cells.length; i++) {
+      var cell = cells[i];
+      var r = Array.isArray(cell) ? cell[0] : cell && cell.r;
+      var c = Array.isArray(cell) ? cell[1] : cell && cell.c;
+      if (typeof r !== 'number' || typeof c !== 'number') continue;
+      if (r < 0 || c < 0 || r >= n || c >= n) continue;
+      layer[r][c] = h;
+    }
+    return layer;
+  }
+
+  function countIce(ice, lockedRows) {
+    if (!ice) return 0;
+    var n = ice.length;
+    var lock = lockedOf(lockedRows);
+    var count = 0;
+    for (var r = lock; r < n; r++) {
+      for (var c = 0; c < n; c++) if (ice[r][c] > 0) count++;
+    }
+    return count;
   }
 
   function cloneBoard(board) {
     return board.map(function (row) { return row.slice(); });
   }
 
+  function cloneLayer(layer) {
+    if (!layer) return null;
+    return layer.map(function (row) { return row.slice(); });
+  }
+
   function boardFromRows(rows) {
     // rows: array of arrays or strings ("0123" / ".123...") -> board. Accepts 0-4 digits.
-    var b = emptyBoard();
-    for (var r = 0; r < BOARD_SIZE && r < rows.length; r++) {
+    // Board size is derived from the rows (square), defaulting to 8 when rows is empty.
+    var n = 0;
+    if (rows && rows.length) {
+      for (var k = 0; k < rows.length; k++) {
+        if (rows[k] != null && rows[k].length > n) n = rows[k].length;
+      }
+      if (rows.length > n) n = rows.length;
+    }
+    if (!n) n = BOARD_SIZE;
+    var b = emptyBoard(n);
+    for (var r = 0; r < n && r < rows.length; r++) {
       var src = rows[r];
-      for (var c = 0; c < BOARD_SIZE; c++) {
+      for (var c = 0; c < n; c++) {
         var ch = src[c];
         if (ch == null) continue;
         if (typeof ch === 'number') { b[r][c] = ch; continue; }
@@ -142,23 +230,28 @@
   }
 
   function countFilled(board) {
-    var n = 0;
-    for (var r = 0; r < BOARD_SIZE; r++) {
-      for (var c = 0; c < BOARD_SIZE; c++) if (board[r][c] !== EMPTY) n++;
+    var n = boardSizeOf(board);
+    var total = 0;
+    for (var r = 0; r < n; r++) {
+      for (var c = 0; c < n; c++) if (board[r][c] !== EMPTY) total++;
     }
-    return n;
+    return total;
   }
 
-  function detectFullLines(board) {
+  function detectFullLines(board, lockedRows) {
+    // lockedRows: number of top (sky) rows that are sealed -> not part of rows/columns.
+    var n = boardSizeOf(board);
+    var lock = Math.min(n, lockedOf(lockedRows));
     var rows = [], cols = [];
-    for (var r = 0; r < BOARD_SIZE; r++) {
+    if (lock >= n) return { rows: rows, cols: cols };
+    for (var r = lock; r < n; r++) {
       var full = true;
-      for (var c = 0; c < BOARD_SIZE; c++) if (board[r][c] === EMPTY) { full = false; break; }
+      for (var c = 0; c < n; c++) if (board[r][c] === EMPTY) { full = false; break; }
       if (full) rows.push(r);
     }
-    for (var cc = 0; cc < BOARD_SIZE; cc++) {
+    for (var cc = 0; cc < n; cc++) {
       var fullC = true;
-      for (var rr = 0; rr < BOARD_SIZE; rr++) if (board[rr][cc] === EMPTY) { fullC = false; break; }
+      for (var rr = lock; rr < n; rr++) if (board[rr][cc] === EMPTY) { fullC = false; break; }
       if (fullC) cols.push(cc);
     }
     return { rows: rows, cols: cols };
@@ -197,44 +290,53 @@
     };
   }
 
-  function canPlace(board, piece, row, col) {
+  function canPlace(board, piece, row, col, ice, lockedRows) {
     if (!piece) return false;
+    var n = boardSizeOf(board);
+    var lock = lockedOf(lockedRows);
     if (piece.bomb) {
-      return row >= 0 && col >= 0 && row + piece.h <= BOARD_SIZE && col + piece.w <= BOARD_SIZE;
+      if (row < lock || col < 0 || row + piece.h > n || col + piece.w > n) return false;
+      return true;
     }
     for (var i = 0; i < piece.cells.length; i++) {
       var r = row + piece.cells[i][0];
       var c = col + piece.cells[i][1];
-      if (r < 0 || c < 0 || r >= BOARD_SIZE || c >= BOARD_SIZE) return false;
+      if (r < 0 || c < 0 || r >= n || c >= n) return false;
+      if (r < lock) return false;
       if (board[r][c] !== EMPTY) return false;
+      if (ice && ice[r][c] > 0) return false;
     }
     return true;
   }
 
-  function findPlacements(board, piece) {
+  function findPlacements(board, piece, ice, lockedRows) {
     var out = [];
     if (!piece) return out;
-    for (var r = 0; r + piece.h <= BOARD_SIZE; r++) {
-      for (var c = 0; c + piece.w <= BOARD_SIZE; c++) {
-        if (canPlace(board, piece, r, c)) out.push({ row: r, col: c });
+    var n = boardSizeOf(board);
+    var lock = lockedOf(lockedRows);
+    for (var r = lock; r + piece.h <= n; r++) {
+      for (var c = 0; c + piece.w <= n; c++) {
+        if (canPlace(board, piece, r, c, ice, lock)) out.push({ row: r, col: c });
       }
     }
     return out;
   }
 
-  function hasAnyPlacement(board, piece) {
+  function hasAnyPlacement(board, piece, ice, lockedRows) {
     if (!piece) return false;
-    for (var r = 0; r + piece.h <= BOARD_SIZE; r++) {
-      for (var c = 0; c + piece.w <= BOARD_SIZE; c++) {
-        if (canPlace(board, piece, r, c)) return true;
+    var n = boardSizeOf(board);
+    var lock = lockedOf(lockedRows);
+    for (var r = lock; r + piece.h <= n; r++) {
+      for (var c = 0; c + piece.w <= n; c++) {
+        if (canPlace(board, piece, r, c, ice, lock)) return true;
       }
     }
     return false;
   }
 
-  function canAnyPlacement(board, tray) {
+  function canAnyPlacement(board, tray, ice, lockedRows) {
     for (var i = 0; i < tray.length; i++) {
-      if (tray[i] && hasAnyPlacement(board, tray[i])) return true;
+      if (tray[i] && hasAnyPlacement(board, tray[i], ice, lockedRows)) return true;
     }
     return false;
   }
@@ -257,18 +359,20 @@
   /* Smart spawn                                                         */
   /* ------------------------------------------------------------------ */
 
-  function computeColorWeights(board, bonus) {
+  function computeColorWeights(board, bonus, lockedRows) {
     // 4 colours -> weights. When bonus > 0, colours that already have at least
     // one same-colour orthogonal pair get +15% weight (ENERGY CHAIN bait).
     var weights = [1, 1, 1, 1];
     if (!bonus) return weights;
+    var n = boardSizeOf(board);
+    var lock = lockedOf(lockedRows);
     var hasPair = [false, false, false, false];
-    for (var r = 0; r < BOARD_SIZE; r++) {
-      for (var c = 0; c < BOARD_SIZE; c++) {
+    for (var r = lock; r < n; r++) {
+      for (var c = 0; c < n; c++) {
         var col = board[r][c];
         if (col < 1 || col > COLOR_COUNT) continue;
-        if (r + 1 < BOARD_SIZE && board[r + 1][c] === col) hasPair[col - 1] = true;
-        if (c + 1 < BOARD_SIZE && board[r][c + 1] === col) hasPair[col - 1] = true;
+        if (r + 1 < n && board[r + 1][c] === col) hasPair[col - 1] = true;
+        if (c + 1 < n && board[r][c + 1] === col) hasPair[col - 1] = true;
       }
     }
     for (var i = 0; i < COLOR_COUNT; i++) {
@@ -316,8 +420,12 @@
     var rules = state.rules;
     var board = state.board;
     var rng = state.rng;
-    var filled = countFilled(board);
-    var occupancy = filled / (BOARD_SIZE * BOARD_SIZE);
+    var n = boardSizeOf(board);
+    var lock = lockedOf(state.lockedRows);
+    var ice = state.ice || null;
+    var filled = countFilled(board) + (ice ? countIce(ice, lock) : 0);
+    var usable = Math.max(1, (n - lock) * n);
+    var occupancy = filled / usable;
     var high = occupancy >= rules.occupyThresholdHigh;
     var mid = occupancy >= rules.occupyThresholdMid;
     var hard = state.score >= rules.hardModeScore;
@@ -327,13 +435,13 @@
     else if (mid) minPlaceable = hard ? rules.minPlaceableHard : rules.minPlaceableMid;
 
     var largeChance = high ? rules.largeChanceHigh : (mid ? rules.largeChanceMid : rules.largeChanceNormal);
-    var colorWeights = computeColorWeights(board, (mid || high) ? rules.chainColorWeightBonus : 0);
+    var colorWeights = computeColorWeights(board, (mid || high) ? rules.chainColorWeightBonus : 0, lock);
 
     var pieces = [];
     var i;
     for (i = 0; i < 3; i++) pieces.push(randomPiece(state, largeChance, colorWeights));
 
-    var placeable = pieces.map(function (p) { return hasAnyPlacement(board, p); });
+    var placeable = pieces.map(function (p) { return hasAnyPlacement(board, p, ice, lock); });
     var placeableCount = 0;
     for (i = 0; i < 3; i++) if (placeable[i]) placeableCount++;
 
@@ -342,7 +450,7 @@
       if (placeable[slot]) continue;
       for (var attempt = 0; attempt < 60; attempt++) {
         var cand = randomPiece(state, largeChance, colorWeights);
-        if (hasAnyPlacement(board, cand)) {
+        if (hasAnyPlacement(board, cand, ice, lock)) {
           pieces[slot] = cand;
           placeable[slot] = true;
           placeableCount++;
@@ -350,16 +458,34 @@
         }
       }
     }
-    // Last-resort fallback: single cell (always fits while any cell is free).
+    // Last-resort fallback: single cell (always fits while any usable cell is free).
     for (var slot2 = 2; slot2 >= 0 && placeableCount < minPlaceable; slot2--) {
       if (placeable[slot2]) continue;
-      var anyEmpty = filled < BOARD_SIZE * BOARD_SIZE;
+      var anyEmpty = filled < usable;
       if (!anyEmpty) break;
-      pieces[slot2] = makePiece('dot', weightedIndex(colorWeights, rng) + 1);
+      var dot = makePiece('dot', weightedIndex(colorWeights, rng) + 1);
+      if (!hasAnyPlacement(board, dot, ice, lock)) break;
+      pieces[slot2] = dot;
       placeable[slot2] = true;
       placeableCount++;
     }
     return pieces;
+  }
+
+  function generatePlayableTray(state) {
+    // Tray where at least one piece is guaranteed placeable (used by shuffle / auto-shuffle).
+    var ice = state.ice || null;
+    var lock = lockedOf(state.lockedRows);
+    var tray = null;
+    for (var attempt = 0; attempt < 40; attempt++) {
+      tray = generateTray(state);
+      if (canAnyPlacement(state.board, tray, ice, lock)) return tray;
+    }
+    // Last resort: every slot becomes a single dot (placeable if any usable empty cell exists).
+    var weights = computeColorWeights(state.board, 0, lock);
+    var out = [];
+    for (var i = 0; i < 3; i++) out.push(makePiece('dot', weightedIndex(weights, state.rng) + 1));
+    return out;
   }
 
   /* ------------------------------------------------------------------ */
@@ -369,15 +495,16 @@
   function findChainGroups(board, sources, minCluster) {
     // Candidate cells: non-empty coloured cells orthogonally adjacent to the
     // cells that just exploded (sources).
+    var n = boardSizeOf(board);
     var adj = {};
     var i, d;
     for (i = 0; i < sources.length; i++) {
       for (d = 0; d < 4; d++) {
         var nr = sources[i].r + DIRS4[d][0];
         var nc = sources[i].c + DIRS4[d][1];
-        if (nr < 0 || nc < 0 || nr >= BOARD_SIZE || nc >= BOARD_SIZE) continue;
+        if (nr < 0 || nc < 0 || nr >= n || nc >= n) continue;
         var col = board[nr][nc];
-        if (col >= 1 && col <= COLOR_COUNT) adj[nr * BOARD_SIZE + nc] = true;
+        if (col >= 1 && col <= COLOR_COUNT) adj[nr * n + nc] = true;
       }
     }
     var keys = Object.keys(adj).map(Number);
@@ -388,8 +515,8 @@
     for (i = 0; i < keys.length; i++) {
       var startKey = keys[i];
       if (visited[startKey]) continue;
-      var sr = Math.floor(startKey / BOARD_SIZE);
-      var sc = startKey % BOARD_SIZE;
+      var sr = Math.floor(startKey / n);
+      var sc = startKey % n;
       var color = board[sr][sc];
       var stack = [[sr, sc]];
       visited[startKey] = true;
@@ -400,8 +527,8 @@
         for (d = 0; d < 4; d++) {
           var r2 = cur[0] + DIRS4[d][0];
           var c2 = cur[1] + DIRS4[d][1];
-          if (r2 < 0 || c2 < 0 || r2 >= BOARD_SIZE || c2 >= BOARD_SIZE) continue;
-          var k2 = r2 * BOARD_SIZE + c2;
+          if (r2 < 0 || c2 < 0 || r2 >= n || c2 >= n) continue;
+          var k2 = r2 * n + c2;
           if (visited[k2]) continue;
           if (board[r2][c2] === color) {
             visited[k2] = true;
@@ -412,8 +539,8 @@
       if (group.length >= minCluster) groups.push(group);
     }
     groups.sort(function (a, b) {
-      var ka = a[0].r * BOARD_SIZE + a[0].c;
-      var kb = b[0].r * BOARD_SIZE + b[0].c;
+      var ka = a[0].r * n + a[0].c;
+      var kb = b[0].r * n + b[0].c;
       return ka - kb;
     });
     return groups;
@@ -442,9 +569,30 @@
     opts = opts || {};
     var rules = mergeRules(opts.rules);
     var seed = opts.seed != null ? opts.seed : ((Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0);
+    var chDef = null;
+    if (opts.chapter !== undefined && opts.chapter !== null) {
+      chDef = (typeof opts.chapter === 'object') ? opts.chapter : getChapter(opts.chapter);
+    }
     var state = {
       rules: rules,
-      board: emptyBoard(),
+      mode: chDef ? 'chapter' : 'infinite',
+      chapterId: chDef ? chDef.id : 0,
+      chapter: chDef,
+      boardSize: BOARD_SIZE,
+      board: emptyBoard(BOARD_SIZE),
+      ice: null,
+      lockedRows: 0,
+      lockedRowsTotal: 0,
+      moves: 0,
+      movesTotal: 0,
+      expandMeter: 0,
+      expandEvery: (chDef && chDef.expandEvery) || 2,
+      rowsPerExpand: (chDef && chDef.rowsPerExpand) || 2,
+      chapterStats: { lines: 0, chain: 0, colors: [0, 0, 0, 0, 0], iceCleared: 0 },
+      chapterCleared: false,
+      chapterFailed: false,
+      failReason: null,
+      continueUsed: false,
       tray: [null, null, null],
       score: 0,
       best: opts.best || 0,
@@ -459,6 +607,17 @@
       stageFloor: 0,
       rng: typeof opts.rng === 'function' ? opts.rng : mulberry32(seed)
     };
+    if (chDef) {
+      var n = (chDef.board || BOARD_SIZE);
+      state.boardSize = n;
+      state.board = emptyBoard(n);
+      state.ice = iceFromCells(n, chDef.ice || [], ICE_HP);
+      var lock = Math.max(0, Math.min(n - 4, Math.floor(chDef.lockedTopRows || 0)));
+      state.lockedRows = lock;
+      state.lockedRowsTotal = lock;
+      state.moves = Math.max(1, Math.floor(chDef.moves || 20));
+      state.movesTotal = state.moves;
+    }
     var tray = generateTray(state);
     state.tray[0] = tray[0];
     state.tray[1] = tray[1];
@@ -471,19 +630,25 @@
   /* ------------------------------------------------------------------ */
 
   function placeBlock(state, trayIndex, row, col) {
+    var board = state.board;
+    var n = boardSizeOf(board);
+    var ice = state.ice || null;
+    var lock = lockedOf(state.lockedRows);
+    var isChapter = state.mode === 'chapter' && !!state.chapter;
     if (state.gameOver) return { valid: false, reason: 'game_over' };
     var piece = state.tray[trayIndex];
     if (!piece) return { valid: false, reason: 'empty_slot' };
-    if (!canPlace(state.board, piece, row, col)) return { valid: false, reason: 'cannot_place' };
+    if (!canPlace(board, piece, row, col, ice, lock)) return { valid: false, reason: 'cannot_place' };
 
     var rules = state.rules;
-    var board = state.board;
     var preClearBoard = cloneBoard(board);
+    var preIce = ice ? cloneLayer(ice) : null;
     var wave0Cells = [];
     var wave0Kind = null;
     var lines = { rows: [], cols: [] };
     var linesCleared = 0;
     var seen0 = {};
+    var colorTally = [0, 0, 0, 0, 0];
     var i, r, c;
 
     if (piece.bomb) {
@@ -491,40 +656,48 @@
       for (r = 0; r < piece.h; r++) {
         for (c = 0; c < piece.w; c++) {
           var br = row + r, bc = col + c;
-          if (!seen0[br * BOARD_SIZE + bc]) {
-            seen0[br * BOARD_SIZE + bc] = true;
+          if (!seen0[br * n + bc]) {
+            seen0[br * n + bc] = true;
             wave0Cells.push({ r: br, c: bc });
           }
         }
       }
-      for (i = 0; i < wave0Cells.length; i++) board[wave0Cells[i].r][wave0Cells[i].c] = EMPTY;
+      for (i = 0; i < wave0Cells.length; i++) {
+        var bcol = board[wave0Cells[i].r][wave0Cells[i].c];
+        if (bcol >= 1 && bcol <= COLOR_COUNT) colorTally[bcol]++;
+        board[wave0Cells[i].r][wave0Cells[i].c] = EMPTY;
+      }
       // A drop cannot complete a line after wiping an area, but detect anyway
       // for safety/for combined rules.
-      lines = detectFullLines(board);
+      lines = detectFullLines(board, lock);
       linesCleared = lines.rows.length + lines.cols.length;
     } else {
       for (i = 0; i < piece.cells.length; i++) {
         board[row + piece.cells[i][0]][col + piece.cells[i][1]] = piece.color;
       }
-      lines = detectFullLines(board);
+      lines = detectFullLines(board, lock);
       linesCleared = lines.rows.length + lines.cols.length;
       if (linesCleared > 0) {
         wave0Kind = 'line';
         for (i = 0; i < lines.rows.length; i++) {
           var rr = lines.rows[i];
-          for (c = 0; c < BOARD_SIZE; c++) {
-            var k = rr * BOARD_SIZE + c;
+          for (c = 0; c < n; c++) {
+            var k = rr * n + c;
             if (!seen0[k]) { seen0[k] = true; wave0Cells.push({ r: rr, c: c }); }
           }
         }
         for (i = 0; i < lines.cols.length; i++) {
           var cc = lines.cols[i];
-          for (r = 0; r < BOARD_SIZE; r++) {
-            var k2 = r * BOARD_SIZE + cc;
+          for (r = lock; r < n; r++) {
+            var k2 = r * n + cc;
             if (!seen0[k2]) { seen0[k2] = true; wave0Cells.push({ r: r, c: cc }); }
           }
         }
-        for (i = 0; i < wave0Cells.length; i++) board[wave0Cells[i].r][wave0Cells[i].c] = EMPTY;
+        for (i = 0; i < wave0Cells.length; i++) {
+          var lcol = board[wave0Cells[i].r][wave0Cells[i].c];
+          if (lcol >= 1 && lcol <= COLOR_COUNT) colorTally[lcol]++;
+          board[wave0Cells[i].r][wave0Cells[i].c] = EMPTY;
+        }
       }
     }
 
@@ -534,7 +707,7 @@
       waves.push({ depth: 0, kind: wave0Kind, cells: wave0Cells });
     }
     var exploded = {};
-    for (i = 0; i < wave0Cells.length; i++) exploded[wave0Cells[i].r * BOARD_SIZE + wave0Cells[i].c] = true;
+    for (i = 0; i < wave0Cells.length; i++) exploded[wave0Cells[i].r * n + wave0Cells[i].c] = true;
     var sources = wave0Cells;
     var chainDepth = 0;
     while (sources.length && chainDepth < rules.chainMaxDepth) {
@@ -545,16 +718,56 @@
       for (i = 0; i < groups.length; i++) {
         for (var j = 0; j < groups[i].length; j++) {
           var cell = groups[i][j];
-          var key = cell.r * BOARD_SIZE + cell.c;
+          var key = cell.r * n + cell.c;
           if (exploded[key]) continue;
           exploded[key] = true;
           newCells.push(cell);
         }
       }
       newCells.sort(function (a, b) { return (a.r - b.r) || (a.c - b.c); });
-      for (i = 0; i < newCells.length; i++) board[newCells[i].r][newCells[i].c] = EMPTY;
+      for (i = 0; i < newCells.length; i++) {
+        var ccol = board[newCells[i].r][newCells[i].c];
+        if (ccol >= 1 && ccol <= COLOR_COUNT) colorTally[ccol]++;
+        board[newCells[i].r][newCells[i].c] = EMPTY;
+      }
       waves.push({ depth: chainDepth, kind: 'chain', cells: newCells });
       sources = newCells;
+    }
+
+    // ---- v0.4 ice layer: each exploding wave hits ice in its own cell and on
+    // orthogonal neighbours for 1 level (deduped per wave, so a 3x3 blast
+    // cracks surrounding ice once). Ice cells in still-locked rows are skipped.
+    var iceHits = [];
+    var iceBrokenList = [];
+    if (ice) {
+      for (var wi = 0; wi < waves.length; wi++) {
+        var wCells = waves[wi].cells;
+        var hitMap = {};
+        for (i = 0; i < wCells.length; i++) {
+          var wc = wCells[i];
+          if (ice[wc.r][wc.c] > 0) hitMap[wc.r * n + wc.c] = { r: wc.r, c: wc.c };
+          for (var d = 0; d < 4; d++) {
+            var ir = wc.r + DIRS4[d][0], ic = wc.c + DIRS4[d][1];
+            if (ir < lock || ir >= n || ic < 0 || ic >= n) continue;
+            if (ice[ir][ic] > 0) hitMap[ir * n + ic] = { r: ir, c: ic };
+          }
+        }
+        var hitKeys = Object.keys(hitMap);
+        var waveHits = [];
+        for (var hk = 0; hk < hitKeys.length; hk++) {
+          var hcell = hitMap[hitKeys[hk]];
+          var before = ice[hcell.r][hcell.c];
+          var after = Math.max(0, before - 1);
+          ice[hcell.r][hcell.c] = after;
+          var isBroken = after === 0;
+          var hitRec = { r: hcell.r, c: hcell.c, from: before, to: after, broken: isBroken, wave: wi };
+          iceHits.push(hitRec);
+          waveHits.push({ r: hcell.r, c: hcell.c, from: before, to: after, broken: isBroken });
+          if (isBroken) iceBrokenList.push({ r: hcell.r, c: hcell.c });
+        }
+        if (waveHits.length) waves[wi].iceHits = waveHits;
+        if (waveHits.length) waves[wi].iceBroken = iceBrokenList.length;
+      }
     }
 
     // ---- Scoring inputs ---------------------------------------------------
@@ -633,22 +846,24 @@
     state.score += scoreGained;
     state.turnCount += 1;
 
-    // ---- STAGE goal progression (v0.2) ---------------------------------------
+    // ---- STAGE goal progression (v0.2, infinite mode only) -------------------
     var stagesCleared = [];
     var stageBonus = 0;
     var stageCoins = 0;
     var stageGuard = 0;
-    while (state.score >= stageTargetFor(state.stage || 1, rules) && stageGuard < 60) {
-      stageGuard++;
-      var clearedStage = state.stage || 1;
-      var clearedTarget = stageTargetFor(clearedStage, rules);
-      var clearedBonus = (rules.stageBonusPerStage || 0) * clearedStage;
-      stagesCleared.push({ stage: clearedStage, target: clearedTarget, bonus: clearedBonus });
-      state.stageFloor = clearedTarget;
-      state.stage = clearedStage + 1;
-      state.score += clearedBonus;
-      stageBonus += clearedBonus;
-      stageCoins += COIN_RULES.stageClearPerStage * clearedStage;
+    if (!isChapter) {
+      while (state.score >= stageTargetFor(state.stage || 1, rules) && stageGuard < 60) {
+        stageGuard++;
+        var clearedStage = state.stage || 1;
+        var clearedTarget = stageTargetFor(clearedStage, rules);
+        var clearedBonus = (rules.stageBonusPerStage || 0) * clearedStage;
+        stagesCleared.push({ stage: clearedStage, target: clearedTarget, bonus: clearedBonus });
+        state.stageFloor = clearedTarget;
+        state.stage = clearedStage + 1;
+        state.score += clearedBonus;
+        stageBonus += clearedBonus;
+        stageCoins += COIN_RULES.stageClearPerStage * clearedStage;
+      }
     }
     state.tray[trayIndex] = null;
 
@@ -674,7 +889,7 @@
       if (state.feverTurns === 0) feverEnded = true;
     }
 
-    // ---- Tray refill + game over -------------------------------------------------
+    // ---- Tray refill --------------------------------------------------------------
     var trayRefilled = false;
     var allEmpty = true;
     for (i = 0; i < state.tray.length; i++) if (state.tray[i]) allEmpty = false;
@@ -684,11 +899,78 @@
       trayRefilled = true;
     }
 
-    var anyPlaceable = canAnyPlacement(state.board, state.tray);
+    // ---- v0.4 chapter mode: MOVES, objectives, expanding grid, fail ------------
+    var lockedRowsBefore = lock;
+    var expansions = [];
+    var expandCoins = 0;
+    var chapterComplete = false;
+    var chapterFailed = false;
+    var starsEarned = 0;
+    var autoShuffled = false;
+    var objectives = null;
     var gameOver = false;
-    if (!anyPlaceable) {
-      state.gameOver = true;
-      gameOver = true;
+
+    if (isChapter) {
+      var cs = state.chapterStats || (state.chapterStats = { lines: 0, chain: 0, colors: [0, 0, 0, 0, 0], iceCleared: 0 });
+      cs.lines += linesCleared;
+      cs.chain += chainDepth;
+      for (i = 1; i <= COLOR_COUNT; i++) cs.colors[i] += colorTally[i];
+      cs.iceCleared += iceBrokenList.length;
+      state.moves = Math.max(0, (state.moves || 0) - 1);
+
+      // --- Expanding grid: line clear / chain wave / FEVER break locked sky rows ---
+      var pts = linesCleared + chainDepth + (feverActivated ? 2 : 0);
+      state.expandMeter = (state.expandMeter || 0) + pts;
+      var every = Math.max(1, state.expandEvery || 2);
+      var perExpand = Math.max(1, state.rowsPerExpand || 2);
+      var expGuard = 0;
+      while (state.lockedRows > 0 && state.expandMeter >= every && expGuard < 16) {
+        expGuard++;
+        state.expandMeter -= every;
+        var fromLocked = state.lockedRows;
+        var rowsN = Math.min(perExpand, state.lockedRows);
+        state.lockedRows -= rowsN;
+        var unlockedRows = [];
+        for (i = state.lockedRows; i < fromLocked; i++) unlockedRows.push(i);
+        expansions.push({ fromLocked: fromLocked, lockedRows: state.lockedRows, rows: rowsN, unlockedRows: unlockedRows });
+        expandCoins += COIN_RULES.perExpandRow * rowsN;
+      }
+
+      objectives = chapterObjectives(state);
+      var allDone = true;
+      for (i = 0; i < objectives.length; i++) if (!objectives[i].done) allDone = false;
+      if (allDone) {
+        chapterComplete = true;
+        state.chapterCleared = true;
+        state.chapterFailed = false;
+        state.gameOver = false;
+        starsEarned = chapterStars(state.chapter, state.moves);
+      } else if (state.moves <= 0) {
+        chapterFailed = true;
+        state.chapterFailed = true;
+        state.failReason = 'moves';
+        state.gameOver = true;
+        gameOver = true;
+      } else if (!canAnyPlacement(state.board, state.tray, state.ice, state.lockedRows)) {
+        // auto-reshuffle a blocked tray so a chapter never dead-ends
+        var freshTray = generatePlayableTray(state);
+        if (canAnyPlacement(state.board, freshTray, state.ice, state.lockedRows)) {
+          for (i = 0; i < 3; i++) state.tray[i] = freshTray[i];
+          autoShuffled = true;
+        } else {
+          chapterFailed = true;
+          state.chapterFailed = true;
+          state.failReason = 'blocked';
+          state.gameOver = true;
+          gameOver = true;
+        }
+      }
+    } else {
+      var anyPlaceable = canAnyPlacement(state.board, state.tray, ice, lock);
+      if (!anyPlaceable) {
+        state.gameOver = true;
+        gameOver = true;
+      }
     }
 
     var placedCells = [];
@@ -706,6 +988,7 @@
       col: col,
       placedCells: placedCells,
       preClearBoard: preClearBoard,
+      preIce: preIce,
       board: state.board,
       lines: lines,
       linesCleared: linesCleared,
@@ -715,6 +998,10 @@
       chainCount: chainCount,
       clearedCells: clearedCells,
       directCells: directCells,
+      colorTally: colorTally,
+      iceHits: iceHits,
+      iceBroken: iceBrokenList.length,
+      iceBrokenCells: iceBrokenList,
       base: base,
       lineBonus: lineBonus,
       chainBonus: chainBonus,
@@ -740,14 +1027,28 @@
       stageBonus: stageBonus,
       stageCleared: stagesCleared.length > 0,
       stageCoins: stageCoins,
+      // v0.4 chapter results
+      chapter: isChapter,
+      chapterComplete: chapterComplete,
+      chapterFailed: chapterFailed,
+      chapterObjectives: objectives,
+      stars: starsEarned,
+      movesLeft: state.moves || 0,
+      lockedRowsBefore: lockedRowsBefore,
+      lockedRows: state.lockedRows || 0,
+      expansions: expansions,
+      expanded: expansions.length > 0,
+      expandCoins: expandCoins,
+      autoShuffled: autoShuffled,
+      failReason: state.failReason || null,
       coinBreakdown: {
         waves: waveCoinsTotal,
         lines: waves.length ? (waves[0].kind === 'line' ? linesCleared * COIN_RULES.perLine : (waves[0].kind === 'bomb' ? COIN_RULES.perBomb : 0)) : 0,
         chain: chainDepth * COIN_RULES.perChainWave,
         stage: stageCoins,
-        total: waveCoinsTotal + stageCoins
+        total: waveCoinsTotal + stageCoins + expandCoins
       },
-      coinsEarned: waveCoinsTotal + stageCoins,
+      coinsEarned: waveCoinsTotal + stageCoins + expandCoins,
       trayRefilled: trayRefilled,
       gameOver: gameOver,
       turnCount: state.turnCount
@@ -781,6 +1082,350 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* v0.4 — Chapter mode: objectives, stars, boosters, expanding grid     */
+  /* ------------------------------------------------------------------ */
+
+  var OBJ_META = {
+    score: { icon: '⭐', label: '점수' },
+    lines: { icon: '💥', label: '줄' },
+    chain: { icon: '🔗', label: '연쇄' },
+    color: { icon: '🎯', label: '색' },
+    ice: { icon: '🧊', label: '얼음' }
+  };
+
+  function objectiveValue(state, obj) {
+    var cs = (state && state.chapterStats) || {};
+    if (obj.type === 'score') return state.score || 0;
+    if (obj.type === 'lines') return cs.lines || 0;
+    if (obj.type === 'chain') return cs.chain || 0;
+    if (obj.type === 'ice') return cs.iceCleared || 0;
+    if (obj.type === 'color') return (cs.colors && cs.colors[obj.color]) || 0;
+    return 0;
+  }
+
+  function objectiveLabel(o) {
+    if (o.type === 'score') return '점수 ' + formatInt(o.target);
+    if (o.type === 'lines') return '줄 ' + o.target + '개';
+    if (o.type === 'chain') return '연쇄 ' + o.target + '회';
+    if (o.type === 'ice') return '얼음 ' + o.target + '칸';
+    if (o.type === 'color') return (COLOR_NAMES[o.color] || ('색' + o.color)) + ' ' + o.target + '개';
+    return '';
+  }
+
+  function chapterObjectives(state) {
+    var out = [];
+    var def = state && state.chapter;
+    if (!def) return out;
+    var objs = def.objectives || [];
+    for (var i = 0; i < objs.length; i++) {
+      var o = objs[i];
+      var v = objectiveValue(state, o);
+      var target = Math.max(1, o.target || 1);
+      out.push({
+        type: o.type, color: o.color || 0, target: target,
+        value: Math.min(v, target), raw: v, done: v >= target,
+        pct: Math.max(0, Math.min(100, (v / target) * 100)),
+        icon: (OBJ_META[o.type] || {}).icon || '●',
+        label: objectiveLabel(o)
+      });
+    }
+    return out;
+  }
+
+  function chapterStars(chapter, movesLeft) {
+    // 3 stars: 35%+ of the MOVES budget left, 2 stars: 15%+, else 1 star.
+    var total = (chapter && chapter.moves) || 20;
+    var left = Math.max(0, Number(movesLeft) || 0);
+    var t3 = Math.max(1, Math.ceil(total * 0.35));
+    var t2 = Math.max(1, Math.ceil(total * 0.15));
+    if (left >= t3) return 3;
+    if (left >= t2) return 2;
+    return 1;
+  }
+
+  // Exactly 3 booster items. target: true -> arm then tap a board cell.
+  var BOOSTERS = [
+    { id: 'hammer', icon: '🔨', name: '해머', price: 60, free: 2, target: true, desc: '아무 블록·얼음 1칸 즉시 파괴' },
+    { id: 'bomb', icon: '💣', name: '폭탄', price: 90, free: 1, target: true, desc: '아무 칸 3×3 폭발 · 얼음 1단계 파쇄' },
+    { id: 'shuffle', icon: '🔄', name: '셔플', price: 40, free: 2, target: false, desc: '트레이 블록 3개 즉시 새 블록으로 교체' }
+  ];
+
+  function findBooster(id) {
+    for (var i = 0; i < BOOSTERS.length; i++) if (BOOSTERS[i].id === id) return BOOSTERS[i];
+    return null;
+  }
+
+  function defaultItems() {
+    var items = {};
+    for (var i = 0; i < BOOSTERS.length; i++) items[BOOSTERS[i].id] = BOOSTERS[i].free;
+    return items;
+  }
+
+  function itemCount(profile, id) {
+    return (profile && profile.items && typeof profile.items[id] === 'number') ? profile.items[id] : 0;
+  }
+
+  function addItem(profile, id, n) {
+    if (!profile || !findBooster(id)) return 0;
+    if (!profile.items) profile.items = defaultItems();
+    profile.items[id] = Math.max(0, (itemCount(profile, id) || 0) + Math.floor(Number(n) || 0));
+    return profile.items[id];
+  }
+
+  function consumeItem(profile, id) {
+    if (!profile || !findBooster(id)) return { ok: false, reason: 'unknown_item', count: 0 };
+    if (itemCount(profile, id) <= 0) return { ok: false, reason: 'empty', count: 0 };
+    profile.items[id] = itemCount(profile, id) - 1;
+    return { ok: true, count: profile.items[id] };
+  }
+
+  function buyBooster(profile, id) {
+    var b = findBooster(id);
+    if (!b) return { ok: false, reason: 'unknown_item', booster: null };
+    if ((profile.coins || 0) < b.price) {
+      return { ok: false, reason: 'insufficient', booster: b, missing: b.price - (profile.coins || 0) };
+    }
+    profile.coins = (profile.coins || 0) - b.price;
+    if (!profile.items) profile.items = defaultItems();
+    profile.items[id] = itemCount(profile, id) + 1;
+    return { ok: true, reason: 'bought', booster: b, count: profile.items[id], spent: b.price };
+  }
+
+  /* ------------------------- chapter progress --------------------------- */
+
+  function chapterClearedInfo(profile, id) {
+    if (!profile || !profile.chapters) return null;
+    return profile.chapters[String(id)] || null;
+  }
+
+  function isChapterUnlocked(profile, id) {
+    var n = Number(id) || 1;
+    if (n <= 1) return true;
+    if (!getChapter(n)) return false;
+    return !!chapterClearedInfo(profile, n - 1);
+  }
+
+  function nextChapterToPlay(profile) {
+    var total = CHAPTERS.length || 1;
+    for (var i = 1; i <= total; i++) {
+      if (isChapterUnlocked(profile, i) && !chapterClearedInfo(profile, i)) return i;
+    }
+    // every chapter cleared: PLAY replays the final chapter
+    return CHAPTERS.length ? CHAPTERS[CHAPTERS.length - 1].id : 1;
+  }
+
+  function totalChaptersCleared(profile) {
+    var count = 0;
+    if (!profile || !profile.chapters) return 0;
+    for (var i = 0; i < CHAPTERS.length; i++) if (chapterClearedInfo(profile, CHAPTERS[i].id)) count++;
+    return count;
+  }
+
+  function applyChapterClear(profile, chapterId, info) {
+    // Records the clear + pays the reward. First clear: full coin reward + first-clear
+    // items; repeat clear: half coins, no items. Star count keeps the best.
+    info = info || {};
+    var ch = getChapter(chapterId);
+    if (!profile || !ch) return { ok: false, reason: 'unknown_chapter', coins: 0, items: {}, first: false };
+    if (!profile.chapters) profile.chapters = {};
+    var key = String(ch.id);
+    var prev = profile.chapters[key] || null;
+    var first = !prev;
+    var stars = Math.max(1, Math.min(3, Math.floor(Number(info.stars) || 1)));
+    var movesLeft = Math.max(0, Math.floor(Number(info.movesLeft) || 0));
+    var score = Math.max(0, Math.floor(Number(info.score) || 0));
+    profile.chapters[key] = {
+      stars: prev ? Math.max(prev.stars || 0, stars) : stars,
+      bestMovesLeft: prev ? Math.max(prev.bestMovesLeft || 0, movesLeft) : movesLeft,
+      bestScore: prev ? Math.max(prev.bestScore || 0, score) : score,
+      clears: (prev ? (prev.clears || 0) : 0) + 1
+    };
+    var baseReward = ch.reward || 0;
+    var coins = first ? baseReward : Math.floor(baseReward / 2);
+    if (coins > 0) addCoins(profile, coins);
+    var granted = {};
+    if (first && ch.items) {
+      for (var id in ch.items) {
+        if (!Object.prototype.hasOwnProperty.call(ch.items, id)) continue;
+        var n = Math.floor(Number(ch.items[id]) || 0);
+        if (n > 0 && findBooster(id)) {
+          addItem(profile, id, n);
+          granted[id] = n;
+        }
+      }
+    }
+    return { ok: true, first: first, coins: coins, items: granted, stars: profile.chapters[key].stars, record: profile.chapters[key] };
+  }
+
+  /* --------------------------- boosters --------------------------------- */
+
+  function finalizeBooster(state, effect) {
+    var out = { chapterComplete: false, chapterFailed: false, objectives: null, stars: 0, autoShuffled: false, failReason: null };
+    if (state.mode === 'chapter' && state.chapter) {
+      var cs = state.chapterStats || (state.chapterStats = { lines: 0, chain: 0, colors: [0, 0, 0, 0, 0], iceCleared: 0 });
+      if (effect) {
+        if (effect.colors) {
+          for (var ci = 1; ci <= COLOR_COUNT; ci++) cs.colors[ci] += (effect.colors[ci] || 0);
+        }
+        if (effect.iceBroken) cs.iceCleared += effect.iceBroken;
+        if (effect.lines) cs.lines += effect.lines;
+        if (effect.chain) cs.chain += effect.chain;
+      }
+      var objectives = chapterObjectives(state);
+      out.objectives = objectives;
+      var allDone = true;
+      for (var i = 0; i < objectives.length; i++) if (!objectives[i].done) allDone = false;
+      if (allDone) {
+        state.chapterCleared = true;
+        state.chapterFailed = false;
+        state.gameOver = false;
+        out.chapterComplete = true;
+        out.stars = chapterStars(state.chapter, state.moves || 0);
+      } else if ((state.moves || 0) <= 0) {
+        state.chapterFailed = true;
+        state.failReason = 'moves';
+        state.gameOver = true;
+        out.chapterFailed = true;
+        out.failReason = 'moves';
+      } else if (!canAnyPlacement(state.board, state.tray, state.ice, state.lockedRows)) {
+        var fresh = generatePlayableTray(state);
+        if (canAnyPlacement(state.board, fresh, state.ice, state.lockedRows)) {
+          for (var s = 0; s < 3; s++) state.tray[s] = fresh[s];
+          out.autoShuffled = true;
+        } else {
+          state.chapterFailed = true;
+          state.failReason = 'blocked';
+          state.gameOver = true;
+          out.chapterFailed = true;
+          out.failReason = 'blocked';
+        }
+      }
+    }
+    return out;
+  }
+
+  function useHammer(state, r, c) {
+    // 🔨 Hammer: instantly destroys one block or one ice cell (full ice layer).
+    // Never costs a MOVES turn.
+    if (!state || state.gameOver) return { valid: false, reason: 'game_over' };
+    var board = state.board;
+    var n = boardSizeOf(board);
+    var lock = lockedOf(state.lockedRows);
+    if (r < lock || r >= n || c < 0 || c >= n) return { valid: false, reason: 'out_of_bounds' };
+    var ice = state.ice || null;
+    var hasIce = !!(ice && ice[r][c] > 0);
+    var col = board[r][c];
+    var hasBlock = col >= 1 && col <= COLOR_COUNT;
+    if (!hasIce && !hasBlock) return { valid: false, reason: 'empty_cell' };
+    var iceBefore = hasIce ? ice[r][c] : 0;
+    if (hasIce) ice[r][c] = 0;
+    if (hasBlock) board[r][c] = EMPTY;
+    var scoreGained = hasBlock ? (state.rules && state.rules.scorePerCell ? state.rules.scorePerCell : 10) : 0;
+    state.score += scoreGained;
+    var colors = [0, 0, 0, 0, 0];
+    if (hasBlock) colors[col] = 1;
+    var fin = finalizeBooster(state, { colors: colors, iceBroken: hasIce ? 1 : 0 });
+    return {
+      valid: true, booster: 'hammer', r: r, c: c,
+      clearedCell: hasBlock ? { r: r, c: c, color: col } : null,
+      iceHit: hasIce ? { r: r, c: c, from: iceBefore, to: 0, broken: true } : null,
+      iceBroken: hasIce ? 1 : 0,
+      scoreGained: scoreGained,
+      chapterComplete: fin.chapterComplete, chapterFailed: fin.chapterFailed,
+      objectives: fin.objectives, stars: fin.stars, autoShuffled: fin.autoShuffled, failReason: fin.failReason
+    };
+  }
+
+  function useBomb(state, r, c) {
+    // 💣 Booster bomb: 3x3 explosion centred on (r, c) (clipped to usable area).
+    // Ice inside the area loses exactly 1 level. Never costs a MOVES turn.
+    if (!state || state.gameOver) return { valid: false, reason: 'game_over' };
+    var board = state.board;
+    var n = boardSizeOf(board);
+    var lock = lockedOf(state.lockedRows);
+    if (r < lock || r >= n || c < 0 || c >= n) return { valid: false, reason: 'out_of_bounds' };
+    var ice = state.ice || null;
+    var minR = Math.max(lock, r - 1), maxR = Math.min(n - 1, r + 1);
+    var minC = Math.max(0, c - 1), maxC = Math.min(n - 1, c + 1);
+    var cells = [];
+    var colors = [0, 0, 0, 0, 0];
+    var iceHits = [];
+    var iceBroken = 0;
+    for (var rr = minR; rr <= maxR; rr++) {
+      for (var cc = minC; cc <= maxC; cc++) {
+        var v = board[rr][cc];
+        if (v >= 1 && v <= COLOR_COUNT) { colors[v]++; cells.push({ r: rr, c: cc, color: v }); board[rr][cc] = EMPTY; }
+        else if (v !== EMPTY) board[rr][cc] = EMPTY;
+        if (ice && ice[rr][cc] > 0) {
+          var before = ice[rr][cc];
+          ice[rr][cc] = Math.max(0, before - 1);
+          var broken = ice[rr][cc] === 0;
+          if (broken) iceBroken++;
+          iceHits.push({ r: rr, c: cc, from: before, to: ice[rr][cc], broken: broken });
+        }
+      }
+    }
+    var clearedN = cells.length;
+    var scoreGained = clearedN * (state.rules && state.rules.scorePerCell ? state.rules.scorePerCell : 10);
+    state.score += scoreGained;
+    var fin = finalizeBooster(state, { colors: colors, iceBroken: iceBroken });
+    return {
+      valid: true, booster: 'bomb', r: r, c: c,
+      area: { row: minR, col: minC, rows: maxR - minR + 1, cols: maxC - minC + 1 },
+      cells: cells, clearedCells: clearedN, colorTally: colors,
+      iceHits: iceHits, iceBroken: iceBroken,
+      scoreGained: scoreGained,
+      chapterComplete: fin.chapterComplete, chapterFailed: fin.chapterFailed,
+      objectives: fin.objectives, stars: fin.stars, autoShuffled: fin.autoShuffled, failReason: fin.failReason
+    };
+  }
+
+  function shuffleTray(state) {
+    // 🔄 Shuffle: replaces all 3 tray pieces with a fresh playable tray.
+    if (!state || state.gameOver) return { valid: false, reason: 'game_over' };
+    var fresh = generatePlayableTray(state);
+    for (var i = 0; i < 3; i++) state.tray[i] = fresh[i];
+    return { valid: true, tray: state.tray };
+  }
+
+  function continueChapter(state) {
+    // [TEST] +5수 계속하기: once per attempt. Adds 5 MOVES; if the tray is stuck,
+    // opens the centre 3x3 of the usable area and re-deals a playable tray.
+    if (!state || state.mode !== 'chapter' || !state.chapter) return { valid: false, reason: 'not_chapter' };
+    if (!state.gameOver || state.chapterCleared) return { valid: false, reason: 'not_failed' };
+    if (state.continueUsed) return { valid: false, reason: 'continue_used' };
+    state.continueUsed = true;
+    state.gameOver = false;
+    state.chapterFailed = false;
+    state.failReason = null;
+    state.moves = (state.moves || 0) + 5;
+    var cleared = [];
+    if (!canAnyPlacement(state.board, state.tray, state.ice, state.lockedRows)) {
+      var board = state.board;
+      var n = boardSizeOf(board);
+      var lock = lockedOf(state.lockedRows);
+      var usable = n - lock;
+      var size = Math.min(3, usable, n);
+      var startR = lock + Math.max(0, Math.floor((usable - size) / 2));
+      var startC = Math.max(0, Math.floor((n - size) / 2));
+      for (var r = startR; r < startR + size && r < n; r++) {
+        for (var c = startC; c < startC + size && c < n; c++) {
+          if (board[r][c] !== EMPTY) cleared.push({ r: r, c: c, color: board[r][c] });
+          board[r][c] = EMPTY;
+          if (state.ice && state.ice[r][c] > 0) state.ice[r][c] = 0;
+        }
+      }
+      var fresh = generatePlayableTray(state);
+      if (!canAnyPlacement(state.board, state.tray, state.ice, state.lockedRows)) {
+        for (var s = 0; s < 3; s++) state.tray[s] = fresh[s];
+      } else {
+        for (var k = 0; k < 3; k++) if (!state.tray[k] || !hasAnyPlacement(state.board, state.tray[k], state.ice, state.lockedRows)) state.tray[k] = fresh[k];
+      }
+    }
+    return { valid: true, moves: state.moves, cleared: cleared, tray: state.tray };
+  }
+
+  /* ------------------------------------------------------------------ */
   /* v0.3 — Coin economy, skins, achievements, daily missions              */
   /* ------------------------------------------------------------------ */
 
@@ -788,7 +1433,8 @@
     perLine: 5,            // each line cleared in wave 0
     perChainWave: 6,       // each ENERGY CHAIN wave (depth >= 1)
     perBomb: 4,            // MEGA BOMB detonation
-    stageClearPerStage: 40 // × cleared stage number
+    stageClearPerStage: 40, // × cleared stage number
+    perExpandRow: 8        // v0.4: each locked sky row unlocked by an expansion
   };
 
   // Block themes (skins). theme mirrors the season theme shape plus
@@ -1023,7 +1669,7 @@
 
   function createProfile(dateKey) {
     return {
-      version: 3,
+      version: 4,
       coins: 0,
       ownedSkins: ['neon-tokyo'],
       activeSkin: 'neon-tokyo',
@@ -1031,7 +1677,9 @@
       newAchievements: [],
       stats: createStats(),
       daily: createDaily(dateKey || localDateKey()),
-      totals: { coinsEarned: 0 }
+      totals: { coinsEarned: 0 },
+      items: defaultItems(),   // v0.4: hammer 2 · bomb 1 · shuffle 2 (free starters)
+      chapters: {}             // v0.4: { "1": { stars, bestMovesLeft, bestScore, clears } }
     };
   }
 
@@ -1067,6 +1715,31 @@
     p.daily = normalizeDaily(raw.daily, dk);
     if (raw.totals && typeof raw.totals === 'object' && typeof raw.totals.coinsEarned === 'number' && raw.totals.coinsEarned >= 0) {
       p.totals.coinsEarned = raw.totals.coinsEarned;
+    }
+    // v0.4: booster inventory (missing/invalid entries get the free starter count)
+    var items = defaultItems();
+    if (raw.items && typeof raw.items === 'object') {
+      for (var bi = 0; bi < BOOSTERS.length; bi++) {
+        var bid = BOOSTERS[bi].id;
+        var bv = raw.items[bid];
+        if (typeof bv === 'number' && isFinite(bv) && bv >= 0) items[bid] = Math.min(99, Math.floor(bv));
+      }
+    }
+    p.items = items;
+    // v0.4: chapter clear records (only known chapter ids, valid star counts)
+    if (raw.chapters && typeof raw.chapters === 'object') {
+      for (var cid in raw.chapters) {
+        if (!Object.prototype.hasOwnProperty.call(raw.chapters, cid)) continue;
+        var chNum = Number(cid);
+        var rec = raw.chapters[cid];
+        if (!getChapter(chNum) || !rec || typeof rec !== 'object') continue;
+        p.chapters[String(chNum)] = {
+          stars: Math.max(1, Math.min(3, Math.floor(Number(rec.stars) || 1))),
+          bestMovesLeft: Math.max(0, Math.floor(Number(rec.bestMovesLeft) || 0)),
+          bestScore: Math.max(0, Math.floor(Number(rec.bestScore) || 0)),
+          clears: Math.max(1, Math.floor(Number(rec.clears) || 1))
+        };
+      }
     }
     return p;
   }
@@ -1129,20 +1802,26 @@
 
   function previewPlacement(state, piece, row, col) {
     // Side-effect-free simulation of what happens if `piece` is dropped at
-    // (row, col): completed lines, every ENERGY CHAIN wave, score. Never
-    // mutates `state` and never advances state.rng (a stub RNG is used).
+    // (row, col): completed lines, every ENERGY CHAIN wave, ice hits, score.
+    // Never mutates `state` and never advances state.rng (a stub RNG is used).
     var invalid = {
       valid: false, piece: piece || null, row: row, col: col,
       placedCells: [], bombArea: null, lines: { rows: [], cols: [] },
       linesCleared: 0, wave0: null, waves: [], chainDepth: 0, chainCount: 0,
       clearedCells: 0, directCells: 0, scoreGained: 0, willClear: false,
-      preClearBoard: null
+      preClearBoard: null, iceHits: [], iceBroken: 0
     };
-    if (!state || !piece || !canPlace(state.board, piece, row, col)) return invalid;
+    if (!state || !piece || !canPlace(state.board, piece, row, col, state.ice || null, state.lockedRows || 0)) return invalid;
 
     var sim = {
       rules: state.rules,
+      mode: 'preview',
+      chapter: null,
+      boardSize: boardSizeOf(state.board),
       board: cloneBoard(state.board),
+      ice: state.ice ? cloneLayer(state.ice) : null,
+      lockedRows: lockedOf(state.lockedRows),
+      moves: state.moves || 0,
       tray: [piece, null, null],
       score: state.score || 0,
       best: state.best || 0,
@@ -1180,7 +1859,9 @@
       directCells: res.directCells,
       scoreGained: res.scoreGained,
       willClear: res.clearedCells > 0,
-      preClearBoard: res.preClearBoard
+      preClearBoard: res.preClearBoard,
+      iceHits: res.iceHits || [],
+      iceBroken: res.iceBroken || 0
     };
   }
 
@@ -1203,7 +1884,17 @@
   function applyTutorialSetup(state) {
     // One move away from a full line; clearing it also detonates a same-colour
     // 3-cell cluster (ENERGY CHAIN depth 1). Tray slot 0 = the guided piece.
+    // Always an 8x8 board: reset the ice layer, locked sky rows and chapter
+    // counters too (v0.4) so chapter 1's tutorial starts clean.
     state.board = boardFromRows(TUTORIAL_ROWS);
+    state.ice = state.ice ? emptyIce(8) : null;
+    state.lockedRows = 0;
+    state.expandMeter = 0;
+    state.chapterStats = { lines: 0, chain: 0, colors: [0, 0, 0, 0, 0], iceCleared: 0 };
+    state.chapterCleared = false;
+    state.chapterFailed = false;
+    state.failReason = null;
+    state.continueUsed = false;
     state.tray = [makePiece('dot', 1), makePiece('sq2', 3), makePiece('h3', 4)];
     state.score = 0;
     state.comboStep = 0;
@@ -1226,8 +1917,9 @@
     if (!state.gameOver) return { valid: false, reason: 'not_game_over' };
     if (state.reviveUsed) return { valid: false, reason: 'revive_used' };
     var rules = state.rules;
+    var n = boardSizeOf(state.board);
     var size = rules.reviveSize || 3;
-    var start = Math.floor((BOARD_SIZE - size) / 2);
+    var start = Math.floor((n - size) / 2);
     var cleared = [];
     for (var r = start; r < start + size; r++) {
       for (var c = start; c < start + size; c++) {
@@ -1254,11 +1946,17 @@
     EMPTY: EMPTY,
     COLOR_COUNT: COLOR_COUNT,
     BOMB_COLOR: BOMB_COLOR,
+    ICE_HP: ICE_HP,
+    COLOR_NAMES: COLOR_NAMES,
     DEFAULT_RULES: DEFAULT_RULES,
     SHAPES: SHAPES,
     SHAPE_LIST: SHAPE_LIST,
     emptyBoard: emptyBoard,
+    emptyIce: emptyIce,
+    iceFromCells: iceFromCells,
+    countIce: countIce,
     cloneBoard: cloneBoard,
+    cloneLayer: cloneLayer,
     boardFromRows: boardFromRows,
     countFilled: countFilled,
     detectFullLines: detectFullLines,
@@ -1271,6 +1969,7 @@
     mulberry32: mulberry32,
     computeColorWeights: computeColorWeights,
     generateTray: generateTray,
+    generatePlayableTray: generatePlayableTray,
     mergeRules: mergeRules,
     comboMultiplierFor: comboMultiplierFor,
     createState: createState,
@@ -1278,6 +1977,31 @@
     previewPlacement: previewPlacement,
     stageTargetFor: stageTargetFor,
     stageProgress: stageProgress,
+    // v0.4 chapter mode
+    CHAPTERS: CHAPTERS,
+    getChapter: getChapter,
+    setChapters: setChapters,
+    OBJ_META: OBJ_META,
+    objectiveValue: objectiveValue,
+    objectiveLabel: objectiveLabel,
+    chapterObjectives: chapterObjectives,
+    chapterStars: chapterStars,
+    BOOSTERS: BOOSTERS,
+    findBooster: findBooster,
+    defaultItems: defaultItems,
+    itemCount: itemCount,
+    addItem: addItem,
+    consumeItem: consumeItem,
+    buyBooster: buyBooster,
+    chapterClearedInfo: chapterClearedInfo,
+    isChapterUnlocked: isChapterUnlocked,
+    nextChapterToPlay: nextChapterToPlay,
+    totalChaptersCleared: totalChaptersCleared,
+    applyChapterClear: applyChapterClear,
+    useHammer: useHammer,
+    useBomb: useBomb,
+    shuffleTray: shuffleTray,
+    continueChapter: continueChapter,
     COIN_RULES: COIN_RULES,
     SKINS: SKINS,
     ACHIEVEMENTS: ACHIEVEMENTS,

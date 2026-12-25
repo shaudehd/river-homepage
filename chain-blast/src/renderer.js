@@ -1,5 +1,5 @@
 /*
- * CHAIN BLAST — Canvas 2D renderer (v0.3)
+ * CHAIN BLAST — Canvas 2D renderer (v0.4)
  * Dark neon board, pre-rendered block sprites (glow baked in for 60fps),
  * tray, drag ghost, particles, shockwave rings, score popups, screen shake,
  * hit flash, golden FEVER border.
@@ -7,6 +7,9 @@
  * spark rings / connector lines) and the first-game animated finger guide.
  * v0.3: skin themes — setTheme() swaps board/background/palette live and
  * surface-aware block art (neon / metal / ice / candy).
+ * v0.4: variable board size (8x8 / 10x10 / 12x12 via setBoardSize), ice
+ * obstacle layer (crystal with cracks), locked sky rows + gold expand sweep,
+ * booster targeting reticle (hammer / bomb 3x3).
  */
 (function (root) {
   'use strict';
@@ -245,6 +248,7 @@
       ctx: ctx,
       season: season || DEFAULT_SEASON,
       layout: null,
+      boardSize: 8,
       fx: { particles: [], rings: [], popups: [] },
       sprites: { board: [], tray: [], bombBoard: null, bombTray: null }
     };
@@ -256,6 +260,15 @@
       if (s && s.theme) self.season = s;
       rebuildSprites();
     };
+
+    // v0.4: board grid size (n x n). Recomputes layout + sprites.
+    self.setBoardSize = function (n) {
+      var v = Math.max(4, Math.min(14, Math.floor(Number(n) || 8)));
+      if (v === self.boardSize) return;
+      self.boardSize = v;
+      if (self.layout) self.resize();
+    };
+    self.getBoardSize = function () { return self.boardSize; };
 
     // v0.3 skins: a skin theme overrides the season theme until cleared.
     self.setTheme = function (t) {
@@ -281,8 +294,9 @@
         canvas.height = Math.round(h * dpr);
       }
       var pad = 10;
+      var n = self.boardSize || 8;
       var boardSize = w - pad * 2;
-      var cell = boardSize / 8;
+      var cell = boardSize / n;
       var trayTop = pad + boardSize + 10;
       var trayH = h - trayTop - pad;
       if (trayH < 56) trayH = 56;
@@ -292,7 +306,7 @@
       for (var i = 0; i < 3; i++) slots.push({ x: pad + i * (slotW + gap), y: trayTop, w: slotW, h: trayH });
       var trayCell = Math.min((slotW - 14) / 4.4, (trayH - 14) / 4.4);
       self.layout = {
-        w: w, h: h, dpr: dpr, pad: pad,
+        w: w, h: h, dpr: dpr, pad: pad, n: n,
         boardX: pad, boardY: pad, boardSize: boardSize, cell: cell,
         tray: { x: pad, y: trayTop, w: boardSize, h: trayH, gap: gap, slotW: slotW, slots: slots, cell: trayCell }
       };
@@ -318,9 +332,10 @@
     self.cellAt = function (x, y) {
       var L = self.layout;
       if (!L) return null;
+      var n = L.n || 8;
       var c = Math.floor((x - L.boardX) / L.cell);
       var r = Math.floor((y - L.boardY) / L.cell);
-      if (r < 0 || c < 0 || r >= 8 || c >= 8) return null;
+      if (r < 0 || c < 0 || r >= n || c >= n) return null;
       return { r: r, c: c };
     };
 
@@ -496,12 +511,13 @@
         ctx.restore();
       }
 
-      // cell wells
+      // cell wells (n x n, v0.4 variable board)
+      var n = L.n || 8;
       var inset = cell * 0.045;
       var size = cell - inset * 2;
       var rad = cell * 0.2;
-      for (var r = 0; r < 8; r++) {
-        for (var c = 0; c < 8; c++) {
+      for (var r = 0; r < n; r++) {
+        for (var c = 0; c < n; c++) {
           var x = bx + c * cell + inset;
           var y = by + r * cell + inset;
           roundRectPath(ctx, x, y, size, size, rad);
@@ -514,10 +530,258 @@
       }
     }
 
+    /* ------------------- v0.4 locked sky rows + ice ------------------- */
+
+    function drawLockedRows(scene, L, th) {
+      var locked = Math.min(L.n || 8, Math.max(0, scene.lockedRows || 0));
+      if (locked <= 0) return;
+      var cell = L.cell;
+      var bx = L.boardX, by = L.boardY, bs = L.boardSize;
+      var bandH = locked * cell;
+      ctx.save();
+      roundRectPath(ctx, bx - 3, by - 3, bs + 6, bandH + 3, 16);
+      var g = ctx.createLinearGradient(0, by, 0, by + bandH);
+      g.addColorStop(0, 'rgba(10, 16, 38, 0.96)');
+      g.addColorStop(1, 'rgba(6, 10, 26, 0.90)');
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.save();
+      roundRectPath(ctx, bx - 3, by - 3, bs + 6, bandH + 3, 16);
+      ctx.clip();
+      // diagonal hatch
+      ctx.strokeStyle = 'rgba(140, 165, 240, 0.10)';
+      ctx.lineWidth = Math.max(1, cell * 0.05);
+      for (var dx = -bandH; dx < bs + bandH; dx += Math.max(8, cell * 0.42)) {
+        ctx.beginPath();
+        ctx.moveTo(bx + dx, by + bandH);
+        ctx.lineTo(bx + dx + bandH, by);
+        ctx.stroke();
+      }
+      // row seam lines between the locked rows
+      ctx.strokeStyle = 'rgba(140, 165, 240, 0.16)';
+      ctx.lineWidth = 1;
+      for (var i = 1; i < locked; i++) {
+        ctx.beginPath();
+        ctx.moveTo(bx + 4, by + i * cell);
+        ctx.lineTo(bx + bs - 4, by + i * cell);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // glowing seam on the boundary line (locked rows will open upwards)
+      var seamY = by + bandH;
+      var pulse = 0.55 + 0.45 * Math.sin((scene.time || 0) * 3.4);
+      ctx.save();
+      ctx.strokeStyle = th.accent || '#00e5ff';
+      ctx.shadowColor = th.accent || '#00e5ff';
+      ctx.shadowBlur = 10 + 8 * pulse;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([cell * 0.28, cell * 0.22]);
+      ctx.lineDashOffset = -(scene.time || 0) * 26;
+      ctx.beginPath();
+      ctx.moveTo(bx + 6, seamY);
+      ctx.lineTo(bx + bs - 6, seamY);
+      ctx.stroke();
+      ctx.restore();
+
+      // lock label pill in the middle of the band
+      var fs = Math.max(10, Math.round(Math.min(cell * 0.42, 15)));
+      ctx.save();
+      ctx.font = '900 ' + fs + 'px "Arial Black", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      var txt = '🔒 ' + locked + ' SKY ROWS · BREAK TO EXPAND';
+      var tw = Math.min(bs - 20, ctx.measureText(txt).width + 22);
+      var cxm = bx + bs / 2, cym = by + bandH / 2;
+      roundRectPath(ctx, cxm - tw / 2, cym - fs * 0.85, tw, fs * 1.7, fs);
+      ctx.fillStyle = 'rgba(5, 8, 22, 0.82)';
+      ctx.fill();
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = th.accent || '#00e5ff';
+      ctx.globalAlpha = 0.65 + 0.35 * pulse;
+      ctx.stroke();
+      ctx.fillStyle = '#cfe2ff';
+      ctx.fillText(txt, cxm, cym + 1);
+      ctx.restore();
+      ctx.restore();
+    }
+
+    function drawIceTile(x, y, size, level) {
+      // level 2 = intact crystal, level 1 = cracked (1 more hit breaks it)
+      var m = size * 0.06;
+      var s = size - m * 2;
+      var r = size * 0.18;
+      var cracked = level <= 1;
+      ctx.save();
+      roundRectPath(ctx, x + m, y + m, s, s, r);
+      var g = ctx.createLinearGradient(x + m, y + m, x + m + s, y + m + s);
+      if (cracked) {
+        g.addColorStop(0, 'rgba(190, 235, 255, 0.55)');
+        g.addColorStop(0.5, 'rgba(110, 190, 240, 0.42)');
+        g.addColorStop(1, 'rgba(60, 130, 190, 0.50)');
+      } else {
+        g.addColorStop(0, 'rgba(235, 250, 255, 0.82)');
+        g.addColorStop(0.45, 'rgba(130, 215, 255, 0.66)');
+        g.addColorStop(1, 'rgba(55, 140, 215, 0.76)');
+      }
+      ctx.shadowColor = 'rgba(120, 220, 255, 0.7)';
+      ctx.shadowBlur = size * 0.22;
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.restore();
+
+      ctx.save();
+      roundRectPath(ctx, x + m, y + m, s, s, r);
+      ctx.clip();
+      // crystal facet highlight
+      ctx.globalAlpha = cracked ? 0.35 : 0.65;
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.beginPath();
+      ctx.moveTo(x + m + s * 0.10, y + m + s * 0.10);
+      ctx.lineTo(x + m + s * 0.55, y + m + s * 0.10);
+      ctx.lineTo(x + m + s * 0.22, y + m + s * 0.55);
+      ctx.closePath();
+      ctx.fill();
+      // crack lines (more on the cracked level)
+      ctx.globalAlpha = cracked ? 0.95 : 0.45;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(1, size * 0.045);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x + m + s * 0.18, y + m + s * 0.16);
+      ctx.lineTo(x + m + s * 0.48, y + m + s * 0.52);
+      ctx.lineTo(x + m + s * 0.40, y + m + s * 0.86);
+      if (cracked) {
+        ctx.moveTo(x + m + s * 0.48, y + m + s * 0.52);
+        ctx.lineTo(x + m + s * 0.86, y + m + s * 0.46);
+        ctx.moveTo(x + m + s * 0.48, y + m + s * 0.52);
+        ctx.lineTo(x + m + s * 0.72, y + m + s * 0.88);
+        ctx.moveTo(x + m + s * 0.18, y + m + s * 0.16);
+        ctx.lineTo(x + m + s * 0.08, y + m + s * 0.58);
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      // rim + hit pips (2 pips intact, 1 pip cracked)
+      ctx.save();
+      roundRectPath(ctx, x + m + size * 0.02, y + m + size * 0.02, s - size * 0.04, s - size * 0.04, r * 0.92);
+      ctx.lineWidth = Math.max(1, size * 0.04);
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+      ctx.stroke();
+      var pip = Math.max(2, size * 0.075);
+      var cx = x + size / 2, cy = y + size * 0.86;
+      var pips = level;
+      for (var i = 0; i < pips; i++) {
+        ctx.beginPath();
+        ctx.arc(cx + (i - (pips - 1) / 2) * pip * 2.4, cy, pip, 0, Math.PI * 2);
+        ctx.fillStyle = '#eafcff';
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawIce(scene, L) {
+      var ice = scene.ice;
+      if (!ice) return;
+      var n = L.n || 8;
+      var lock = Math.max(0, scene.lockedRows || 0);
+      var cell = L.cell;
+      for (var r = lock; r < n; r++) {
+        for (var c = 0; c < n; c++) {
+          var lv = ice[r] ? ice[r][c] : 0;
+          if (lv > 0) drawIceTile(L.boardX + c * cell, L.boardY + r * cell, cell, lv);
+        }
+      }
+    }
+
+    function drawExpandFx(scene, L, th) {
+      var ex = scene.expand;
+      if (!ex || !ex.rows || !ex.rows.length) return;
+      var k = Math.max(0, Math.min(1, ex.k));
+      var cell = L.cell;
+      var gold = th.fever || '#ffd43b';
+      for (var i = 0; i < ex.rows.length; i++) {
+        var r = ex.rows[i];
+        var y = L.boardY + r * cell;
+        var lift = (1 - k) * cell * 0.5;
+        ctx.save();
+        roundRectPath(ctx, L.boardX + 1, y + lift + 1, L.boardSize - 2, cell - 2, cell * 0.2);
+        var g = ctx.createLinearGradient(0, y, 0, y + cell);
+        g.addColorStop(0, 'rgba(255, 243, 166, ' + (0.85 * (1 - k)).toFixed(3) + ')');
+        g.addColorStop(0.5, 'rgba(255, 212, 59, ' + (0.55 * (1 - k)).toFixed(3) + ')');
+        g.addColorStop(1, 'rgba(255, 150, 0, 0)');
+        ctx.fillStyle = g;
+        ctx.shadowColor = gold;
+        ctx.shadowBlur = 26 * (1 - k) + 6;
+        ctx.fill();
+        ctx.restore();
+        // rising golden lines
+        ctx.save();
+        ctx.globalAlpha = 0.8 * (1 - k);
+        ctx.strokeStyle = '#fff6bf';
+        ctx.lineWidth = 2.5;
+        roundRectPath(ctx, L.boardX + 2, y + lift + 2, L.boardSize - 4, cell - 4, cell * 0.22);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    function drawBoosterTarget(scene, L, th) {
+      var b = scene.booster;
+      if (!b) return;
+      var cell = L.cell;
+      var n = L.n || 8;
+      var lock = Math.max(0, scene.lockedRows || 0);
+      var hov = b.hover;
+      var gold = th.fever || '#ffd43b';
+      var pulse = 0.5 + 0.5 * Math.sin((scene.time || 0) * 8);
+      if (!hov) return;
+      if (hov.r < lock || hov.r >= n || hov.c < 0 || hov.c >= n) return;
+      if (b.id === 'bomb') {
+        var r0 = Math.max(lock, hov.r - 1), r1 = Math.min(n - 1, hov.r + 1);
+        var c0 = Math.max(0, hov.c - 1), c1 = Math.min(n - 1, hov.c + 1);
+        var w = (c1 - c0 + 1) * cell, h = (r1 - r0 + 1) * cell;
+        ctx.save();
+        ctx.globalAlpha = 0.22 + 0.14 * pulse;
+        ctx.fillStyle = gold;
+        roundRectPath(ctx, L.boardX + c0 * cell + 2, L.boardY + r0 * cell + 2, w - 4, h - 4, cell * 0.24);
+        ctx.fill();
+        ctx.globalAlpha = 0.85 + 0.15 * pulse;
+        ctx.strokeStyle = '#fff6bf';
+        ctx.shadowColor = gold;
+        ctx.shadowBlur = 16;
+        ctx.lineWidth = Math.max(2, cell * 0.07);
+        roundRectPath(ctx, L.boardX + c0 * cell + 2, L.boardY + r0 * cell + 2, w - 4, h - 4, cell * 0.24);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.globalAlpha = 0.22 + 0.16 * pulse;
+        ctx.fillStyle = gold;
+        roundRectPath(ctx, L.boardX + hov.c * cell + 2, L.boardY + hov.r * cell + 2, cell - 4, cell - 4, cell * 0.22);
+        ctx.fill();
+        ctx.globalAlpha = 0.9;
+        ctx.strokeStyle = '#fff6bf';
+        ctx.shadowColor = gold;
+        ctx.shadowBlur = 14;
+        ctx.lineWidth = Math.max(2, cell * 0.07);
+        roundRectPath(ctx, L.boardX + hov.c * cell + 2, L.boardY + hov.r * cell + 2, cell - 4, cell - 4, cell * 0.22);
+        ctx.stroke();
+        var cx = L.boardX + (hov.c + 0.5) * cell, cy = L.boardY + (hov.r + 0.5) * cell;
+        ctx.beginPath();
+        ctx.moveTo(cx - cell * 0.22, cy); ctx.lineTo(cx + cell * 0.22, cy);
+        ctx.moveTo(cx, cy - cell * 0.22); ctx.lineTo(cx, cy + cell * 0.22);
+        ctx.lineWidth = Math.max(1.6, cell * 0.055);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
     /* ------------------- v0.2 predictive preview ------------------- */
 
     function overlayCell(L, r, c, hex, alpha, baseA) {
-      if (r < 0 || c < 0 || r >= 8 || c >= 8) return;
+      var n = L.n || 8;
+      if (r < 0 || c < 0 || r >= n || c >= n) return;
       var cell = L.cell;
       ctx.save();
       ctx.globalAlpha = Math.max(0, Math.min(1, alpha * baseA));
@@ -719,10 +983,11 @@
           if (!cells || !cells.length) continue;
           var inWave = {};
           var hex = GOLD.base;
-          var minRow = 8, minCol = 8, maxCol = 0;
+          var nbN = L.n || 8;
+          var minRow = nbN, minCol = nbN, maxCol = 0;
           for (var c1 = 0; c1 < cells.length; c1++) {
             var cc = cells[c1];
-            inWave[cc.r * 8 + cc.c] = true;
+            inWave[cc.r * nbN + cc.c] = true;
             if (cc.r < minRow) minRow = cc.r;
             if (cc.c < minCol) minCol = cc.c;
             if (cc.c > maxCol) maxCol = cc.c;
@@ -736,7 +1001,7 @@
             var nb = [[0, 1], [1, 0]];
             for (var n = 0; n < 2; n++) {
               var nr = ca.r + nb[n][0], nc = ca.c + nb[n][1];
-              if (inWave[nr * 8 + nc]) {
+              if (inWave[nr * nbN + nc]) {
                 drawLink(ax, ay, L.boardX + (nc + 0.5) * cell, L.boardY + (nr + 0.5) * cell, hex, t, pulse, baseA, cell, false);
               }
             }
@@ -988,6 +1253,8 @@
       var g = scene.ghost;
       if (!g || !g.piece) return;
       var cell = L.cell;
+      var n = L.n || 8;
+      var lock = Math.max(0, scene.lockedRows || 0);
       var th = theme();
       var stroke = g.valid ? th.accent : th.danger;
       var fill = g.valid ? 'rgba(0,229,255,0.20)' : 'rgba(255,59,107,0.20)';
@@ -998,7 +1265,7 @@
       for (var i = 0; i < g.piece.cells.length; i++) {
         var r = g.row + g.piece.cells[i][0];
         var c = g.col + g.piece.cells[i][1];
-        if (r < 0 || c < 0 || r >= 8 || c >= 8) continue;
+        if (r < 0 || c < 0 || r >= n || c >= n || r < lock) continue;
         var x = L.boardX + c * cell + cell * 0.06;
         var y = L.boardY + r * cell + cell * 0.06;
         roundRectPath(ctx, x, y, cell * 0.88, cell * 0.88, cell * 0.2);
@@ -1013,9 +1280,10 @@
       var bx = L.boardX, by = L.boardY;
       var board = scene.board;
       if (!board) return;
-      for (var r = 0; r < 8; r++) {
-        for (var c = 0; c < 8; c++) {
-          var v = board[r][c];
+      var n = L.n || board.length || 8;
+      for (var r = 0; r < n; r++) {
+        for (var c = 0; c < n; c++) {
+          var v = board[r] ? board[r][c] : 0;
           if (v >= 1 && v <= 4) {
             var spr = self.sprites.board[v - 1];
             if (spr) ctx.drawImage(spr, bx + c * cell, by + r * cell, cell, cell);
@@ -1176,9 +1444,13 @@
       ctx.translate(off.x, off.y);
 
       drawBoardBase(scene, L, th);
+      drawLockedRows(scene, L, th);
       drawGhost(scene, L);
       drawBoardBlocks(scene, L);
+      drawIce(scene, L);
       if (scene.preview) drawPreview(scene, L);
+      drawBoosterTarget(scene, L, th);
+      drawExpandFx(scene, L, th);
       drawTray(scene, L);
       drawDragPiece(scene, L);
       if (scene.tutorial) drawTutorial(scene, L);
