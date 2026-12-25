@@ -1,6 +1,8 @@
 /*
- * CHAIN BLAST — Main state machine + input + animation timeline (v0.1)
+ * CHAIN BLAST — Main state machine + input + animation timeline (v0.2)
  * Modes: title -> play -> over (revive / retry)
+ * v0.2: drag predictive preview, first-game interactive finger tutorial,
+ * STAGE goal bar + celebration, always-on rule badges + help popup.
  */
 (function () {
   'use strict';
@@ -10,16 +12,27 @@
   var RendererNS = window.ChainBlastRenderer;
 
   var BEST_KEY = 'chain-blast:best';
+  var TUTORIAL_KEY = 'chain-blast:tutorial-done';
   var SEASON_URL = 'data/seasons/s01-neon-tokyo.json';
 
   var canvas, appEl, scoreEl, bestEl, comboBadge, feverFill, feverTurnsEl, muteBtn;
+  var stageRow, stageLabel, stageFill, stageTargetEl;
   var titleScreen, playBtn, titleBestEl, gameOverScreen, finalScoreEl, finalBestEl, newBestEl, reviveBtn, retryBtn;
+  var finalStageEl, finalStagePctEl, titleHelpBtn;
+  var helpBtn, helpScreen, helpCloseBtn, helpTutorialBtn;
 
   var renderer = null;
   var season = null;
   var state = null;
   var best = 0;
   var isNewBest = false;
+  var tutorialDone = false;
+  var forceTutorial = false;
+  var helpOpen = false;
+  var tutorial = { active: false, startAt: 0, targetRow: 7, targetCol: 7, slotIndex: 0, nudgeAt: -1 };
+  var tutorialPreview = null;
+  var pendingTutorialClear = false;
+  var stageFlashTimer = 0;
 
   var mode = 'title'; // 'title' | 'play' | 'over'
   var viewBoard = null;
@@ -55,6 +68,20 @@
   }
   function saveBest(v) {
     try { window.localStorage.setItem(BEST_KEY, String(v)); } catch (e) {}
+  }
+
+  function loadTutorialDone() {
+    try { return window.localStorage.getItem(TUTORIAL_KEY) === '1'; }
+    catch (e) { return false; }
+  }
+  function saveTutorialDone() {
+    try { window.localStorage.setItem(TUTORIAL_KEY, '1'); } catch (e) {}
+  }
+  function readForceTutorial() {
+    try {
+      var q = String(window.location.search || '');
+      return /[?&]tutorial=1(?:&|$)/.test(q);
+    } catch (e) { return false; }
   }
 
   function formatScore(n) {
@@ -108,6 +135,12 @@
     feverFill.classList.toggle('active', feverActive);
     feverTurnsEl.textContent = feverActive ? ('\u00d7' + rules.feverMultiplier + ' \u00b7 ' + state.feverTurns + 'T') : '';
     appEl.classList.toggle('fever', feverActive && mode === 'play');
+
+    // STAGE goal bar
+    var sp = Core.stageProgress(state || { score: 0, stage: 1, stageFloor: 0 }, rules);
+    stageLabel.textContent = 'STAGE ' + sp.stage;
+    stageFill.style.width = sp.pct.toFixed(1) + '%';
+    stageTargetEl.textContent = formatScore(Math.min(sp.score, sp.target)) + ' / ' + formatScore(sp.target);
   }
 
   function updateMuteButton() {
@@ -149,13 +182,17 @@
     drag = null;
     ghost = null;
     pointer = null;
+    tutorial.active = false;
+    tutorialPreview = null;
     viewBoard = backdropBoard;
     titleScreen.classList.remove('hidden');
     gameOverScreen.classList.add('hidden');
+    closeHelp();
     updateHud();
   }
 
-  function startGame() {
+  function startGame(opts) {
+    opts = opts || {};
     renderer.clearFx();
     state = Core.createState({ rules: season.rules, best: best });
     best = Math.max(best, 0);
@@ -171,9 +208,27 @@
     hitstopUntil = 0;
     shake.time = shake.dur = shake.mag = 0;
     flash.alpha = 0;
+
+    // ---- v0.2 tutorial: first play (or ?tutorial=1 / "다시 보기") ----------
+    var wantTutorial = !!opts.tutorial || forceTutorial || (!tutorialDone && !opts.skipTutorial);
+    tutorial.active = false;
+    tutorialPreview = null;
+    pendingTutorialClear = false;
+    if (wantTutorial) {
+      Core.applyTutorialSetup(state);
+      tutorial.active = true;
+      tutorial.startAt = clock;
+      tutorial.targetRow = Core.TUTORIAL_MOVE.row;
+      tutorial.targetCol = Core.TUTORIAL_MOVE.col;
+      tutorial.slotIndex = Core.TUTORIAL_MOVE.slot;
+      tutorial.nudgeAt = -1;
+      tutorialPreview = Core.previewPlacement(state, state.tray[tutorial.slotIndex], tutorial.targetRow, tutorial.targetCol);
+    }
+
     viewBoard = state.board;
     titleScreen.classList.add('hidden');
     gameOverScreen.classList.add('hidden');
+    closeHelp();
     updateHud();
     window.__cb && (window.__cb.lastStartAt = Date.now());
   }
@@ -188,6 +243,9 @@
     pointer = null;
     finalScoreEl.textContent = formatScore(state.score);
     finalBestEl.textContent = formatScore(best);
+    var sp = Core.stageProgress(state, (season && season.rules) || Core.DEFAULT_RULES);
+    if (finalStageEl) finalStageEl.textContent = String(sp.stage);
+    if (finalStagePctEl) finalStagePctEl.textContent = Math.round(sp.pct) + '%';
     newBestEl.classList.toggle('hidden', !isNewBest);
     reviveBtn.classList.toggle('hidden', state.reviveUsed);
     reviveBtn.disabled = state.reviveUsed;
@@ -226,6 +284,112 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* v0.2: help popup (3-picture summary) + stage / tutorial feedback   */
+  /* ------------------------------------------------------------------ */
+
+  function openHelp() {
+    if (!helpScreen) return;
+    helpOpen = true;
+    selectedSlot = null;
+    ghost = null;
+    drag = null;
+    pointer = null;
+    helpScreen.classList.remove('hidden');
+  }
+
+  function closeHelp() {
+    helpOpen = false;
+    if (helpScreen) helpScreen.classList.add('hidden');
+  }
+
+  function flashStageRow() {
+    if (!stageRow) return;
+    stageRow.classList.remove('cleared');
+    void stageRow.offsetWidth;
+    stageRow.classList.add('cleared');
+    if (stageFlashTimer) window.clearTimeout(stageFlashTimer);
+    stageFlashTimer = window.setTimeout(function () {
+      stageRow.classList.remove('cleared');
+      stageFlashTimer = 0;
+    }, 1400);
+  }
+
+  function celebrateStage(res) {
+    var th = season.theme || {};
+    var gold = th.fever || '#ffd43b';
+    var L = renderer.layout;
+    var pal = th.palette || [];
+    var cx = L.boardX + L.boardSize / 2;
+    var cy = L.boardY + L.boardSize * 0.42;
+    Audio.stageClear();
+    Audio.vibrate([0, 30, 40, 70]);
+    flash.color = gold;
+    flash.alpha = Math.max(flash.alpha, 0.30);
+    flash.decay = 2.4;
+    addShake(6, 0.22);
+    hitstopUntil = Math.max(hitstopUntil, clock + 0.05);
+    renderer.ringAt(cx, cy, { from: L.cell * 0.6, to: L.boardSize * 0.82, life: 0.55, color: gold, width: 5 });
+    // bonus explosion: golden confetti across the board
+    for (var i = 0; i < 16; i++) {
+      var col = i % 2 === 0 ? gold : ((pal[i % (pal.length || 1)] || {}).base || '#ffffff');
+      var bx = L.boardX + Math.random() * L.boardSize;
+      var by = L.boardY + Math.random() * L.boardSize * 0.75;
+      renderer.burstAt(bx, by, col, 12, { speed: 260, size: L.cell * 0.13, life: 0.85, up: 90, spread: L.cell * 0.6 });
+    }
+    var list = res.stagesCleared || [];
+    for (var s = 0; s < list.length; s++) {
+      var sc = list[s];
+      renderer.popupAt(cx, cy - L.cell * 1.2, 'STAGE ' + (sc.stage + 1) + ' CLEAR!', {
+        color: gold, size: 34, life: 1.35, rise: 18, delay: s * 0.16
+      });
+      renderer.popupAt(cx, cy - L.cell * 0.35, 'BONUS +' + formatScore(sc.bonus), {
+        color: '#ffffff', size: 24, life: 1.2, rise: 22, delay: 0.1 + s * 0.16
+      });
+    }
+    if (list.length) {
+      var nextStage = state.stage;
+      renderer.popupAt(cx, cy + L.cell * 0.7, 'STAGE ' + nextStage + ' START!', {
+        color: th.accent || '#00e5ff', size: 22, life: 1.25, rise: 14, delay: 0.32
+      });
+    }
+    flashStageRow();
+    updateHud();
+  }
+
+  function completeTutorial() {
+    tutorial.active = false;
+    tutorialPreview = null;
+    tutorialDone = true;
+    saveTutorialDone();
+    var th = season.theme || {};
+    var gold = th.fever || '#ffd43b';
+    var acc = th.accent || '#00e5ff';
+    var pal = th.palette || [];
+    var L = renderer.layout;
+    var cx = L.boardX + L.boardSize / 2;
+    var cy = L.boardY + L.boardSize * 0.42;
+    Audio.awesome();
+    Audio.vibrate([0, 25, 35, 35, 35, 45]);
+    flash.color = gold;
+    flash.alpha = Math.max(flash.alpha, 0.22);
+    flash.decay = 2.8;
+    addShake(4, 0.18);
+    renderer.ringAt(cx, cy, { from: L.cell * 0.5, to: L.boardSize * 0.8, life: 0.55, color: gold, width: 5 });
+    renderer.popupAt(cx, cy - L.cell * 0.5, 'AWESOME! CHAIN!', {
+      color: gold, size: 40, life: 1.7, rise: 18
+    });
+    renderer.popupAt(cx, cy + L.cell * 0.55, '이제 자유롭게 플레이!', {
+      color: acc, size: 20, life: 1.7, rise: 12, delay: 0.22
+    });
+    for (var i = 0; i < 14; i++) {
+      var pc = pal[i % (pal.length || 1)] || { base: gold };
+      renderer.burstAt(L.boardX + Math.random() * L.boardSize, L.boardY + Math.random() * L.boardSize * 0.6,
+        i % 3 === 0 ? gold : pc.base, 14, { speed: 280, size: L.cell * 0.13, life: 0.95, up: 110, spread: L.cell * 0.8 });
+    }
+    updateHud();
+  }
+
+  /* ------------------------------------------------------------------ */
   /* Placement + resolution animation                                    */
   /* ------------------------------------------------------------------ */
 
@@ -254,6 +418,29 @@
   function attemptPlace(slotIndex, row, col) {
     if (mode !== 'play' || resolving || !state || state.gameOver) return false;
     if (slotIndex < 0 || slotIndex > 2) return false;
+    var piece = state.tray[slotIndex];
+    if (!piece) return false;
+    if (!Core.canPlace(state.board, piece, row, col)) return false;
+
+    // v0.2 tutorial: only the guided line-clearing move is accepted; anything
+    // else gently bounces back so the board stays tutorial-ready.
+    if (tutorial.active) {
+      var tpv = Core.previewPlacement(state, piece, row, col);
+      if (!tpv || tpv.linesCleared < 1) {
+        Audio.error();
+        addShake(2, 0.1);
+        tutorial.nudgeAt = clock;
+        var tgt = renderer.cellCenter(tutorial.targetRow, tutorial.targetCol);
+        var Ln = renderer.layout;
+        var npx = Math.max(Ln.boardX + Ln.cell * 2.4, Math.min(Ln.boardX + Ln.boardSize - Ln.cell * 2.4, tgt.x));
+        var npy = Math.max(Ln.boardY + Ln.cell * 1.9, tgt.y - Ln.cell * 0.8);
+        renderer.popupAt(npx, npy, '여기에 놓아보세요!', {
+          color: (season.theme && season.theme.fever) || '#ffd43b', size: 20, life: 0.95, rise: 10
+        });
+        return false;
+      }
+    }
+
     var res = Core.placeBlock(state, slotIndex, row, col);
     if (!res.valid) return false;
     selectedSlot = null;
@@ -272,8 +459,9 @@
   function startResolution(res) {
     resolving = true;
     viewBoard = Core.cloneBoard(res.preClearBoard);
-    var scoreBefore = res.totalScore - res.scoreGained;
-    anim = { waves: res.waves, index: -1, nextAt: clock, endAt: 0, result: res, displayScore: scoreBefore };
+    var scoreBefore = res.scoreBefore != null ? res.scoreBefore : (res.totalScore - res.scoreGained);
+    anim = { waves: res.waves, index: -1, nextAt: clock, endAt: 0, result: res, displayScore: scoreBefore, stageCelebrated: false };
+    pendingTutorialClear = !!(tutorial.active && res.linesCleared > 0);
     Audio.tick();
     Audio.vibrate(10);
 
@@ -378,6 +566,10 @@
       a.index++;
       detonateWave(a, a.index);
       a.nextAt = clock + interval;
+      if (a.index === a.waves.length - 1 && a.result.stageCleared && !a.stageCelebrated) {
+        a.stageCelebrated = true;
+        celebrateStage(a.result);
+      }
     }
     if (a.index >= a.waves.length - 1) {
       if (!a.endAt) a.endAt = a.nextAt + interval;
@@ -396,6 +588,10 @@
       saveBest(best);
     }
     updateHud();
+    if (pendingTutorialClear) {
+      pendingTutorialClear = false;
+      completeTutorial();
+    }
     if (res.gameOver) {
       pendingGameOverAt = clock + 0.55;
     }
@@ -417,12 +613,24 @@
     return cell * 0.15;
   }
 
+  function hoverGhost(piece, row, col, valid) {
+    return {
+      piece: piece, row: row, col: col, valid: valid,
+      preview: valid ? Core.previewPlacement(state, piece, row, col) : null
+    };
+  }
+
   function computeDragGhost(piece, topX, topY) {
     var cell = renderer.layout.cell;
     var col = Math.round((topX - renderer.layout.boardX) / cell);
     var row = Math.round((topY - renderer.layout.boardY) / cell);
+    // reuse the last preview while the pointer stays on the same cell
+    if (ghost && ghost.piece === piece && ghost.row === row && ghost.col === col) return;
     var valid = Core.canPlace(state.board, piece, row, col);
-    ghost = { piece: piece, row: row, col: col, valid: valid };
+    ghost = {
+      piece: piece, row: row, col: col, valid: valid,
+      preview: valid ? Core.previewPlacement(state, piece, row, col) : null
+    };
   }
 
   function onPointerDown(e) {
@@ -470,8 +678,8 @@
         var pieceSel = state.tray[selectedSlot];
         if (cellHover) {
           var anchor = findTapAnchor(pieceSel, cellHover.r, cellHover.c);
-          if (anchor) ghost = { piece: pieceSel, row: anchor.row, col: anchor.col, valid: true };
-          else ghost = { piece: pieceSel, row: cellHover.r - Math.floor(pieceSel.h / 2), col: cellHover.c - Math.floor(pieceSel.w / 2), valid: false };
+          if (anchor) ghost = hoverGhost(pieceSel, anchor.row, anchor.col, true);
+          else ghost = hoverGhost(pieceSel, cellHover.r - Math.floor(pieceSel.h / 2), cellHover.c - Math.floor(pieceSel.w / 2), false);
         } else {
           ghost = null;
         }
@@ -518,8 +726,8 @@
           if (cell) {
             var ps = state.tray[selectedSlot];
             var an = findTapAnchor(ps, cell.r, cell.c);
-            ghost = an ? { piece: ps, row: an.row, col: an.col, valid: true }
-              : { piece: ps, row: cell.r - Math.floor(ps.h / 2), col: cell.c - Math.floor(ps.w / 2), valid: false };
+            ghost = an ? hoverGhost(ps, an.row, an.col, true)
+              : hoverGhost(ps, cell.r - Math.floor(ps.h / 2), cell.c - Math.floor(ps.w / 2), false);
           }
         }
       }
@@ -545,6 +753,9 @@
   function sceneNow() {
     var feverActive = !!(state && state.feverTurns > 0 && mode === 'play');
     var tray = state && mode !== 'title' ? state.tray : backdropTray;
+    var livePreview = (mode === 'play' && ghost && ghost.valid && ghost.preview) ? ghost.preview : null;
+    var softPreview = null;
+    if (!livePreview && mode === 'play' && tutorial.active && tutorialPreview && !drag) softPreview = tutorialPreview;
     return {
       time: clock,
       mode: mode,
@@ -554,6 +765,16 @@
       draggingSlot: drag ? drag.slotIndex : -1,
       drag: drag ? { piece: drag.piece, topX: drag.topX, topY: drag.topY } : null,
       ghost: ghost,
+      preview: livePreview || softPreview,
+      previewSoft: !livePreview && !!softPreview,
+      tutorial: (mode === 'play' && tutorial.active) ? {
+        active: true,
+        targetRow: tutorial.targetRow,
+        targetCol: tutorial.targetCol,
+        slotIndex: tutorial.slotIndex,
+        startAt: tutorial.startAt,
+        nudgeAt: tutorial.nudgeAt
+      } : null,
       shake: { power: shake.time < shake.dur ? shake.mag * (1 - shake.time / shake.dur) : 0 },
       flash: { alpha: flash.alpha, color: flash.color },
       fever: { active: feverActive }
@@ -564,20 +785,22 @@
     if (!lastTs) lastTs = ts;
     var rawDt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
     lastTs = ts;
-    var dt = rawDt * timeScale;
+    var dt = helpOpen ? 0 : rawDt * timeScale;
     clock += dt;
 
-    var frozen = clock < hitstopUntil;
+    var frozen = helpOpen || clock < hitstopUntil;
     if (!frozen) {
       renderer.updateFx(dt);
       if (mouseHoverGhostNeedsRefresh) mouseHoverGhostNeedsRefresh = false;
       if (resolving) processAnimation();
     }
-    if (shake.time < shake.dur) shake.time += dt;
-    if (flash.alpha > 0) flash.alpha = Math.max(0, flash.alpha - flash.decay * dt);
-    if (pendingGameOverAt && clock >= pendingGameOverAt) {
-      pendingGameOverAt = 0;
-      showGameOver();
+    if (!helpOpen) {
+      if (shake.time < shake.dur) shake.time += dt;
+      if (flash.alpha > 0) flash.alpha = Math.max(0, flash.alpha - flash.decay * dt);
+      if (pendingGameOverAt && clock >= pendingGameOverAt) {
+        pendingGameOverAt = 0;
+        showGameOver();
+      }
     }
     renderer.draw(sceneNow());
     window.requestAnimationFrame(frame);
@@ -599,6 +822,18 @@
       if (!Audio.isMuted()) Audio.ui();
     });
 
+    if (helpBtn) helpBtn.addEventListener('click', function () { Audio.ui(); openHelp(); });
+    if (titleHelpBtn) titleHelpBtn.addEventListener('click', function () { Audio.ui(); openHelp(); });
+    if (helpCloseBtn) helpCloseBtn.addEventListener('click', function () { Audio.ui(); closeHelp(); });
+    if (helpTutorialBtn) helpTutorialBtn.addEventListener('click', function () {
+      Audio.ui();
+      closeHelp();
+      startGame({ tutorial: true });
+    });
+    if (helpScreen) helpScreen.addEventListener('click', function (e) {
+      if (e.target === helpScreen) closeHelp();
+    });
+
     canvas.addEventListener('pointerdown', onPointerDown);
     canvas.addEventListener('pointermove', onPointerMove);
     canvas.addEventListener('pointerup', onPointerUp);
@@ -613,7 +848,10 @@
       window.visualViewport.addEventListener('resize', function () { renderer.resize(); });
     }
     window.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') { selectedSlot = null; ghost = null; drag = null; pointer = null; }
+      if (e.key === 'Escape') {
+        if (helpOpen) { closeHelp(); return; }
+        selectedSlot = null; ghost = null; drag = null; pointer = null;
+      }
     });
   }
 
@@ -635,7 +873,20 @@
     newBestEl = document.getElementById('newBest');
     reviveBtn = document.getElementById('reviveBtn');
     retryBtn = document.getElementById('retryBtn');
+    stageRow = document.getElementById('stageRow');
+    stageLabel = document.getElementById('stageLabel');
+    stageFill = document.getElementById('stageFill');
+    stageTargetEl = document.getElementById('stageTarget');
+    finalStageEl = document.getElementById('finalStage');
+    finalStagePctEl = document.getElementById('finalStagePct');
+    helpBtn = document.getElementById('helpBtn');
+    titleHelpBtn = document.getElementById('titleHelpBtn');
+    helpScreen = document.getElementById('helpScreen');
+    helpCloseBtn = document.getElementById('helpCloseBtn');
+    helpTutorialBtn = document.getElementById('helpTutorialBtn');
 
+    tutorialDone = loadTutorialDone();
+    forceTutorial = readForceTutorial();
     best = loadBest();
     buildBackdrop();
     renderer = RendererNS.createRenderer(canvas, season);
@@ -651,9 +902,17 @@
       get resolving() { return resolving; },
       get selectedSlot() { return selectedSlot; },
       get ghost() { return ghost; },
+      get preview() { return ghost && ghost.valid ? ghost.preview : null; },
+      get tutorial() { return tutorial; },
+      get tutorialPreview() { return tutorialPreview; },
+      get tutorialDone() { return tutorialDone; },
+      get helpOpen() { return helpOpen; },
       get best() { return best; },
       get clock() { return clock; },
       startGame: startGame,
+      startTutorial: function () { startGame({ tutorial: true }); },
+      openHelp: openHelp,
+      closeHelp: closeHelp,
       attemptPlace: attemptPlace,
       placeAt: function (slot, r, c) { return attemptPlace(slot, r, c); },
       revive: doRevive,
@@ -666,8 +925,13 @@
         state.tray[slot] = bomb ? Core.makeBombPiece() : Core.makePiece(shapeId, color);
       },
       clearTray: function () { state.tray[0] = null; state.tray[1] = null; state.tray[2] = null; },
+      setStage: function (score, stage, floor) {
+        state.score = score;
+        state.stage = stage || 1;
+        state.stageFloor = floor || 0;
+      },
       refresh: function () { viewBoard = state.board; updateHud(); },
-      selectSlot: function (i) { selectedSlot = i; ghost = null; },
+      selectSlot: function (i) { selectedSlot = (i == null || i < 0) ? null : i; ghost = null; },
       screenPos: function (kind, a, b) {
         var L = renderer.layout;
         if (kind === 'cell') return renderer.cellCenter(a, b);

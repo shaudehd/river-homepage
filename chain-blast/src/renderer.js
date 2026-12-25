@@ -1,8 +1,10 @@
 /*
- * CHAIN BLAST — Canvas 2D renderer (v0.1)
+ * CHAIN BLAST — Canvas 2D renderer (v0.2)
  * Dark neon board, pre-rendered block sprites (glow baked in for 60fps),
  * tray, drag ghost, particles, shockwave rings, score popups, screen shake,
  * hit flash, golden FEVER border.
+ * v0.2: predictive placement preview (pulsing full-line glow + ENERGY CHAIN
+ * spark rings / connector lines) and the first-game animated finger guide.
  */
 (function (root) {
   'use strict';
@@ -345,6 +347,476 @@
       }
     }
 
+    /* ------------------- v0.2 predictive preview ------------------- */
+
+    function overlayCell(L, r, c, hex, alpha, baseA) {
+      if (r < 0 || c < 0 || r >= 8 || c >= 8) return;
+      var cell = L.cell;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha * baseA));
+      ctx.fillStyle = hex;
+      roundRectPath(ctx, L.boardX + c * cell + cell * 0.06, L.boardY + r * cell + cell * 0.06, cell * 0.88, cell * 0.88, cell * 0.2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawLineGlow(L, row, col, t, pulse, baseA, th) {
+      var cell = L.cell;
+      var horiz = row >= 0;
+      var x = horiz ? L.boardX + cell * 0.03 : L.boardX + col * cell + cell * 0.05;
+      var y = horiz ? L.boardY + row * cell + cell * 0.05 : L.boardY + cell * 0.03;
+      var w = horiz ? L.boardSize - cell * 0.06 : cell * 0.9;
+      var h = horiz ? cell * 0.9 : L.boardSize - cell * 0.06;
+      var r = cell * 0.22;
+      ctx.save();
+      ctx.globalAlpha = baseA * (0.22 + 0.26 * pulse);
+      ctx.fillStyle = '#ffffff';
+      ctx.shadowColor = th.fever || '#ffd43b';
+      ctx.shadowBlur = 22 + 10 * pulse;
+      roundRectPath(ctx, x, y, w, h, r);
+      ctx.fill();
+      ctx.restore();
+
+      // travelling shine sweep along the line
+      ctx.save();
+      roundRectPath(ctx, x, y, w, h, r);
+      ctx.clip();
+      var sweepPos = (t * 1.6) % 1;
+      var sweepLen = 0.28;
+      if (horiz) {
+        var sx = x - w * sweepLen + (w + w * sweepLen) * sweepPos;
+        var grd = ctx.createLinearGradient(sx, 0, sx + w * sweepLen, 0);
+        grd.addColorStop(0, 'rgba(255,255,255,0)');
+        grd.addColorStop(0.5, 'rgba(255,255,255,' + (0.55 * baseA) + ')');
+        grd.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = grd;
+        ctx.fillRect(sx, y, w * sweepLen, h);
+      } else {
+        var sy = y - h * sweepLen + (h + h * sweepLen) * sweepPos;
+        var grd2 = ctx.createLinearGradient(0, sy, 0, sy + h * sweepLen);
+        grd2.addColorStop(0, 'rgba(255,255,255,0)');
+        grd2.addColorStop(0.5, 'rgba(255,255,255,' + (0.55 * baseA) + ')');
+        grd2.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = grd2;
+        ctx.fillRect(x, sy, w, h * sweepLen);
+      }
+      ctx.restore();
+
+      ctx.save();
+      ctx.globalAlpha = baseA * (0.7 + 0.3 * pulse);
+      ctx.lineWidth = Math.max(1.6, cell * 0.055);
+      ctx.strokeStyle = '#fff6bf';
+      ctx.shadowColor = th.fever || '#ffd43b';
+      ctx.shadowBlur = 16;
+      roundRectPath(ctx, x, y, w, h, r);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawSparkRing(cx0, cy0, cell, hex, t, pulse, baseA, depth) {
+      var radius = cell * (0.40 + 0.035 * pulse);
+      ctx.save();
+      ctx.globalAlpha = baseA * (0.10 + 0.12 * pulse);
+      ctx.fillStyle = hex;
+      ctx.beginPath();
+      ctx.arc(cx0, cy0, cell * 0.44, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.save();
+      ctx.globalAlpha = baseA * (0.65 + 0.35 * pulse);
+      ctx.translate(cx0, cy0);
+      ctx.rotate(t * (1.6 + depth * 0.3) * (depth % 2 ? -1 : 1));
+      ctx.strokeStyle = hex;
+      ctx.lineWidth = Math.max(1.6, cell * 0.06);
+      ctx.shadowColor = hex;
+      ctx.shadowBlur = 14;
+      ctx.setLineDash([cell * 0.28, cell * 0.17]);
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.save();
+      ctx.globalAlpha = baseA * (0.35 + 0.35 * pulse);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(1, cell * 0.035);
+      ctx.beginPath();
+      ctx.arc(cx0, cy0, cell * (0.50 + 0.05 * pulse), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawLink(x1, y1, x2, y2, hex, t, pulse, baseA, cell, trigger) {
+      ctx.save();
+      var mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+      var vx = x2 - x1, vy = y2 - y1;
+      var len = Math.sqrt(vx * vx + vy * vy) || 1;
+      var trim = cell * 0.30;
+      var sx = x1 + (vx / len) * trim, sy = y1 + (vy / len) * trim;
+      var ex = x2 - (vx / len) * trim, ey = y2 - (vy / len) * trim;
+      ctx.lineCap = 'round';
+
+      if (trigger) {
+        ctx.globalAlpha = baseA * (0.55 + 0.45 * pulse);
+        ctx.strokeStyle = hex;
+        ctx.lineWidth = Math.max(1.6, cell * 0.06);
+        ctx.setLineDash([cell * 0.14, cell * 0.16]);
+        ctx.lineDashOffset = -t * 90;
+        ctx.shadowColor = hex;
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+      } else {
+        ctx.globalAlpha = baseA * (0.75 + 0.25 * pulse);
+        ctx.strokeStyle = hex;
+        ctx.lineWidth = Math.max(2, cell * 0.18);
+        ctx.shadowColor = hex;
+        ctx.shadowBlur = 16;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+        ctx.lineWidth = Math.max(1, cell * 0.055);
+        ctx.setLineDash([cell * 0.18, cell * 0.22]);
+        ctx.lineDashOffset = -t * 70;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.globalAlpha = baseA * (0.5 + 0.5 * pulse);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(mx, my, Math.max(1.4, cell * 0.055), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawPreview(scene, L) {
+      var pv = scene.preview;
+      if (!pv || !pv.valid) return;
+      var cell = L.cell;
+      var th = theme();
+      var soft = !!scene.previewSoft;
+      var t = scene.time;
+      var pulse = 0.5 + 0.5 * Math.sin(t * 7.5);
+      var baseA = soft ? 0.62 : 1;
+
+      // 1) where the piece would land
+      if (pv.bombArea) {
+        var ba = pv.bombArea;
+        for (var br = 0; br < ba.h; br++) {
+          for (var bc = 0; bc < ba.w; bc++) {
+            overlayCell(L, ba.row + br, ba.col + bc, GOLD.base, 0.16 + 0.14 * pulse, baseA);
+          }
+        }
+        ctx.save();
+        ctx.globalAlpha = baseA * (0.75 + 0.25 * pulse);
+        ctx.strokeStyle = GOLD.light;
+        ctx.shadowColor = GOLD.base;
+        ctx.shadowBlur = 16;
+        ctx.lineWidth = Math.max(2, cell * 0.06);
+        roundRectPath(ctx, L.boardX + ba.col * cell + 2, L.boardY + ba.row * cell + 2, ba.w * cell - 4, ba.h * cell - 4, cell * 0.24);
+        ctx.stroke();
+        ctx.restore();
+      } else if (pv.placedCells) {
+        for (var k = 0; k < pv.placedCells.length; k++) {
+          var pc0 = pv.placedCells[k];
+          var spr = self.sprites.board[(pc0.color || 1) - 1];
+          if (spr) {
+            ctx.save();
+            ctx.globalAlpha = baseA * (soft ? 0.55 : 0.74) * (0.82 + 0.18 * pulse);
+            ctx.drawImage(spr, L.boardX + pc0.c * cell, L.boardY + pc0.r * cell, cell, cell);
+            ctx.restore();
+          }
+        }
+      }
+
+      // 2) completed lines glow + pulse as full bars
+      var lines = pv.lines || { rows: [], cols: [] };
+      var i;
+      for (i = 0; i < lines.rows.length; i++) drawLineGlow(L, lines.rows[i], -1, t, pulse, baseA, th);
+      for (i = 0; i < lines.cols.length; i++) drawLineGlow(L, -1, lines.cols[i], t, pulse, baseA, th);
+
+      // 3) ENERGY CHAIN prediction: spark rings + connector lines
+      if (pv.chainDepth > 0 && pv.waves && pv.waves.length > 1) {
+        var prevCells = pv.waves[0].cells;
+        for (var d = 1; d < pv.waves.length; d++) {
+          var wave = pv.waves[d];
+          var cells = wave.cells;
+          if (!cells || !cells.length) continue;
+          var inWave = {};
+          var hex = GOLD.base;
+          var minRow = 8, minCol = 8, maxCol = 0;
+          for (var c1 = 0; c1 < cells.length; c1++) {
+            var cc = cells[c1];
+            inWave[cc.r * 8 + cc.c] = true;
+            if (cc.r < minRow) minRow = cc.r;
+            if (cc.c < minCol) minCol = cc.c;
+            if (cc.c > maxCol) maxCol = cc.c;
+            var colIdx = pv.preClearBoard ? pv.preClearBoard[cc.r][cc.c] : 0;
+            if (colIdx >= 1 && colIdx <= 4) hex = palette()[colIdx - 1].base;
+          }
+          for (var a = 0; a < cells.length; a++) {
+            var ca = cells[a];
+            var ax = L.boardX + (ca.c + 0.5) * cell, ay = L.boardY + (ca.r + 0.5) * cell;
+            drawSparkRing(ax, ay, cell, hex, t, pulse, baseA, d);
+            var nb = [[0, 1], [1, 0]];
+            for (var n = 0; n < 2; n++) {
+              var nr = ca.r + nb[n][0], nc = ca.c + nb[n][1];
+              if (inWave[nr * 8 + nc]) {
+                drawLink(ax, ay, L.boardX + (nc + 0.5) * cell, L.boardY + (nr + 0.5) * cell, hex, t, pulse, baseA, cell, false);
+              }
+            }
+            for (var q = 0; q < prevCells.length; q++) {
+              var pq = prevCells[q];
+              if (Math.abs(pq.r - ca.r) + Math.abs(pq.c - ca.c) === 1) {
+                drawLink(L.boardX + (pq.c + 0.5) * cell, L.boardY + (pq.r + 0.5) * cell, ax, ay, hex, t, pulse, baseA, cell, true);
+              }
+            }
+          }
+          // wave depth tag above the topmost cluster cell
+          var tag = 'CHAIN \u00d7' + d;
+          var tagX = L.boardX + ((minCol + maxCol) / 2 + 0.5) * cell;
+          var tagY = L.boardY + minRow * cell - cell * 0.10;
+          if (tagY < L.boardY + 14) tagY = L.boardY + minRow * cell + cell * 0.22;
+          ctx.save();
+          ctx.globalAlpha = baseA * (0.7 + 0.3 * pulse);
+          ctx.font = '900 ' + Math.max(10, Math.round(cell * 0.25)) + 'px "Arial Black", system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          var tw = ctx.measureText(tag).width + 14;
+          roundRectPath(ctx, tagX - tw / 2, tagY - 9, tw, 18, 9);
+          ctx.fillStyle = 'rgba(5,8,22,0.85)';
+          ctx.fill();
+          ctx.lineWidth = 1.4;
+          ctx.strokeStyle = hex;
+          ctx.stroke();
+          ctx.fillStyle = hex;
+          ctx.fillText(tag, tagX, tagY + 1);
+          ctx.restore();
+          prevCells = cells;
+        }
+      }
+    }
+
+    function drawPreviewChips(scene, L) {
+      var pv = scene.preview;
+      if (!pv || !pv.valid || !pv.willClear) return;
+      var cell = L.cell;
+      var th = theme();
+      var soft = !!scene.previewSoft;
+      var pulse = 0.5 + 0.5 * Math.sin(scene.time * 7.5);
+      var anchorRow = pv.bombArea ? pv.bombArea.row : pv.row;
+      var anchorCol = pv.bombArea ? pv.bombArea.col : pv.col;
+      var x = L.boardX + (anchorCol + 0.5) * cell;
+      var y = L.boardY + anchorRow * cell - cell * 0.16;
+      if (y < L.boardY + 14) y = L.boardY + anchorRow * cell + cell * 1.30;
+      var label = '+' + Number(pv.scoreGained || 0).toLocaleString('en-US');
+      if (pv.chainDepth > 0) label += '  CHAIN \u00d7' + pv.chainDepth;
+      ctx.save();
+      ctx.globalAlpha = (soft ? 0.72 : 0.96) * (0.82 + 0.18 * pulse);
+      ctx.font = '900 ' + Math.max(12, Math.round(cell * 0.30)) + 'px "Arial Black", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      var tw = ctx.measureText(label).width + 20;
+      var px = Math.max(L.boardX + tw / 2 + 2, Math.min(L.boardX + L.boardSize - tw / 2 - 2, x));
+      roundRectPath(ctx, px - tw / 2, y - 12, tw, 24, 12);
+      ctx.fillStyle = 'rgba(5,8,22,0.88)';
+      ctx.fill();
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = th.fever || '#ffd43b';
+      ctx.shadowColor = th.fever || '#ffd43b';
+      ctx.shadowBlur = 12;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = pv.chainDepth > 0 ? (th.fever || '#ffd43b') : '#ffffff';
+      ctx.fillText(label, px, y + 1);
+      ctx.restore();
+    }
+
+    /* ------------------- v0.2 tutorial finger guide ------------------- */
+
+    function drawGuideFinger(x, y, cell, alpha, press) {
+      if (alpha <= 0) return;
+      var s = cell * 0.9;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.globalAlpha = alpha;
+      var grd = ctx.createRadialGradient(0, -s * 0.1, 0, 0, -s * 0.1, s * 1.3);
+      grd.addColorStop(0, 'rgba(255,255,255,0.55)');
+      grd.addColorStop(0.5, 'rgba(0,229,255,0.28)');
+      grd.addColorStop(1, 'rgba(0,229,255,0)');
+      ctx.fillStyle = grd;
+      ctx.beginPath();
+      ctx.arc(0, -s * 0.1, s * 1.3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.shadowColor = 'rgba(0,0,0,0.55)';
+      ctx.shadowBlur = 8;
+      ctx.shadowOffsetY = 3;
+      var skin = '#ffffff';
+      var line = '#0b1636';
+      ctx.lineWidth = Math.max(2, s * 0.07);
+      ctx.strokeStyle = line;
+      // palm
+      roundRectPath(ctx, -s * 0.22, s * 0.02, s * 0.66, s * 0.58, s * 0.20);
+      ctx.fillStyle = skin; ctx.fill(); ctx.stroke();
+      // thumb
+      ctx.save();
+      ctx.translate(-s * 0.20, s * 0.10);
+      ctx.rotate(-0.55);
+      roundRectPath(ctx, -s * 0.13, -s * 0.28, s * 0.26, s * 0.56, s * 0.13);
+      ctx.fillStyle = skin; ctx.fill(); ctx.stroke();
+      ctx.restore();
+      // curled fingers
+      roundRectPath(ctx, s * 0.12, -s * 0.16, s * 0.30, s * 0.36, s * 0.14);
+      ctx.fillStyle = skin; ctx.fill(); ctx.stroke();
+      roundRectPath(ctx, s * 0.34, -s * 0.06, s * 0.24, s * 0.34, s * 0.12);
+      ctx.fillStyle = skin; ctx.fill(); ctx.stroke();
+      // index finger (tip at top, pointing at the target)
+      roundRectPath(ctx, -s * 0.16, -s * 0.62, s * 0.32, s * 0.86, s * 0.16);
+      ctx.fillStyle = skin; ctx.fill(); ctx.stroke();
+      // fingertip highlight
+      ctx.shadowColor = 'transparent';
+      ctx.strokeStyle = 'rgba(0,229,255,0.95)';
+      ctx.lineWidth = Math.max(1.6, s * 0.06);
+      ctx.beginPath();
+      ctx.arc(0, -s * 0.56, s * 0.10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawHintPill(cx, cy, text, color, cell, t) {
+      ctx.save();
+      var fs = Math.max(11, Math.round(cell * 0.34));
+      ctx.font = '800 ' + fs + 'px system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+      var tw = ctx.measureText(text).width + 28;
+      var hh = fs + 14;
+      var pulse = 0.5 + 0.5 * Math.sin(t * 4.5);
+      ctx.globalAlpha = 0.94;
+      roundRectPath(ctx, cx - tw / 2, cy - hh / 2, tw, hh, hh / 2);
+      ctx.fillStyle = 'rgba(5,8,22,0.85)';
+      ctx.fill();
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = color;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 10 + 6 * pulse;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, cx, cy + 1);
+      ctx.restore();
+    }
+
+    function drawTutorial(scene, L) {
+      var tu = scene.tutorial;
+      if (!tu || !tu.active) return;
+      var cell = L.cell;
+      var th = theme();
+      var acc = th.accent || '#00e5ff';
+      var gold = th.fever || '#ffd43b';
+      var t = scene.time;
+      var tx = L.boardX + (tu.targetCol + 0.5) * cell;
+      var ty = L.boardY + (tu.targetRow + 0.5) * cell;
+      var pulse = 0.5 + 0.5 * Math.sin(t * 6.5);
+      var nudge = tu.nudgeAt != null ? Math.max(0, 1 - (t - tu.nudgeAt) / 0.6) : 0;
+
+      // pulsing target ring (always, even while dragging)
+      ctx.save();
+      ctx.globalAlpha = 0.8 + 0.2 * pulse;
+      ctx.strokeStyle = nudge > 0 ? '#ff8a8a' : gold;
+      ctx.shadowColor = ctx.strokeStyle;
+      ctx.shadowBlur = 16;
+      ctx.lineWidth = Math.max(2.4, cell * 0.075) + nudge * 3;
+      var rr = cell * (0.44 + 0.04 * pulse);
+      roundRectPath(ctx, tx - rr, ty - rr, rr * 2, rr * 2, cell * 0.22);
+      ctx.stroke();
+      ctx.restore();
+
+      // while the player drags, the live preview takes over -> hide the finger
+      if (scene.ghost || scene.drag) return;
+
+      var T = 2.6;
+      var k = (((t - (tu.startAt || 0)) % T) + T) % T / T;
+      var Lslot = L.tray.slots[tu.slotIndex || 0];
+      var sxp = Lslot.x + Lslot.w / 2, syp = Lslot.y + Lslot.h / 2;
+      var cx0 = (sxp + tx) / 2 + cell * 1.1;
+      var cy0 = (syp + ty) / 2 + cell * 0.6;
+      function bez(u) {
+        var iu = 1 - u;
+        return {
+          x: iu * iu * sxp + 2 * iu * u * cx0 + u * u * tx,
+          y: iu * iu * syp + 2 * iu * u * cy0 + u * u * ty
+        };
+      }
+
+      // sparkles flowing along the guide path
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (var s = 0; s < 9; s++) {
+        var ph = (t * 0.55 + s / 9) % 1;
+        var pt = bez(ph);
+        var a = Math.sin(ph * Math.PI) * (0.45 + 0.4 * Math.sin(t * 9 + s * 1.7));
+        if (a <= 0) continue;
+        ctx.globalAlpha = a * 0.9;
+        ctx.fillStyle = s % 2 ? gold : acc;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, cell * (0.05 + 0.035 * Math.abs(Math.sin(t * 7 + s))), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // dashed curved path
+      ctx.save();
+      ctx.globalAlpha = 0.5;
+      ctx.strokeStyle = acc;
+      ctx.lineWidth = Math.max(1.4, cell * 0.045);
+      ctx.setLineDash([cell * 0.16, cell * 0.18]);
+      ctx.lineDashOffset = -t * 50;
+      ctx.beginPath();
+      ctx.moveTo(sxp, syp);
+      ctx.quadraticCurveTo(cx0, cy0, tx, ty);
+      ctx.stroke();
+      ctx.restore();
+
+      var fingerU, fade;
+      if (k < 0.48) {
+        var g = k / 0.48;
+        fingerU = 1 - Math.pow(1 - g, 2.2);
+        fade = g < 0.12 ? g / 0.12 : 1;
+      } else if (k < 0.64) {
+        fingerU = 1;
+        fade = 1;
+      } else {
+        fingerU = 1;
+        fade = Math.max(0, 1 - (k - 0.64) / 0.30);
+      }
+      var fp = fingerU >= 1 ? { x: tx, y: ty } : bez(fingerU);
+      var press = (k >= 0.48 && k < 0.64) ? Math.sin(((k - 0.48) / 0.16) * Math.PI) : 0;
+
+      if (press > 0) {
+        ctx.save();
+        ctx.globalAlpha = press * 0.8;
+        ctx.strokeStyle = gold;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(tx, ty, cell * (0.35 + 0.5 * (1 - press)), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      drawGuideFinger(fp.x, fp.y - cell * 0.30 * (1 - 0.25 * press), cell, fade, press);
+      drawHintPill(L.boardX + L.boardSize / 2, L.boardY + cell * 1.05, '끌어서 여기에 놓아보세요!', gold, cell, t);
+    }
+
     function drawGhost(scene, L) {
       var g = scene.ghost;
       if (!g || !g.piece) return;
@@ -539,8 +1011,11 @@
       drawBoardBase(scene, L, th);
       drawGhost(scene, L);
       drawBoardBlocks(scene, L);
+      if (scene.preview) drawPreview(scene, L);
       drawTray(scene, L);
       drawDragPiece(scene, L);
+      if (scene.tutorial) drawTutorial(scene, L);
+      if (scene.preview) drawPreviewChips(scene, L);
 
       ctx.restore();
 

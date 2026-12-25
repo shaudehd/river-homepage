@@ -158,6 +158,29 @@
       }
     },
 
+    // v0.2 — tutorial clear: "AWESOME! CHAIN!" sparkle jingle
+    awesome: function () {
+      unlock();
+      var seq = [67, 72, 76, 79, 84, 88];
+      for (var i = 0; i < seq.length; i++) {
+        tone({ freq: note(seq[i]), dur: 0.2, type: 'triangle', gain: 0.14, delay: i * 0.055 });
+      }
+      tone({ freq: note(91), dur: 0.55, type: 'sine', gain: 0.1, delay: 0.34 });
+      noise({ dur: 0.28, freq: 6000, gain: 0.05, filterType: 'highpass', delay: 0.02 });
+    },
+
+    // v0.2 — STAGE goal cleared: rising fanfare + shimmer
+    stageClear: function () {
+      unlock();
+      var seq = [60, 64, 67, 72, 76, 79];
+      for (var i = 0; i < seq.length; i++) {
+        tone({ freq: note(seq[i]), dur: 0.2, type: 'triangle', gain: 0.13, delay: i * 0.055 });
+        tone({ freq: note(seq[i] + 12), dur: 0.18, type: 'sine', gain: 0.06, delay: i * 0.055 + 0.01 });
+      }
+      tone({ freq: note(84), dur: 0.5, type: 'sine', gain: 0.11, delay: 0.36 });
+      noise({ dur: 0.34, freq: 5200, gain: 0.055, filterType: 'highpass', delay: 0.03 });
+    },
+
     gameOver: function () {
       unlock();
       var seq = [67, 63, 60, 55];

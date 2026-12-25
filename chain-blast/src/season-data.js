@@ -5,7 +5,7 @@ window.CHAIN_BLAST_SEASONS = {
   "season": 1,
   "name": "NEON TOKYO",
   "subtitle": "Season 1 — Neon Tokyo",
-  "version": "0.1",
+  "version": "0.2",
   "status": "active",
   "theme": {
     "background": "#050816",
@@ -85,7 +85,13 @@ window.CHAIN_BLAST_SEASONS = {
     "largeChanceMid": 0.15,
     "largeChanceHigh": 0.05,
     "chainColorWeightBonus": 0.15,
-    "reviveSize": 3
+    "reviveSize": 3,
+    "stageTargets": [
+      1000,
+      3000,
+      7000
+    ],
+    "stageBonusPerStage": 100
   },
   "missions": [
     {
@@ -138,4 +144,3 @@ window.CHAIN_BLAST_SEASONS = {
     }
   ]
 };
-window.CHAIN_BLAST_DEFAULT_SEASON_ID = 's01-neon-tokyo';

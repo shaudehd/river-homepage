@@ -1,7 +1,9 @@
 /*
- * CHAIN BLAST — Core logic (v0.1)
+ * CHAIN BLAST — Core logic (v0.2)
  * Pure game rules: 8x8 board, line clears, ENERGY CHAIN domino clusters,
  * COMBO multiplier, FEVER gauge, smart spawn fairness, revive.
+ * v0.2 adds: side-effect-free placement preview (drag predictive highlight),
+ * STAGE goal progression with clearing bonus, and the first-game tutorial setup.
  *
  * No DOM, no timers: runs in the browser as window.ChainBlastCore and in
  * tests (QuickJS/Node) via module.exports.
@@ -46,7 +48,9 @@
     largeChanceMid: 0.15,
     largeChanceHigh: 0.05,
     chainColorWeightBonus: 0.15,
-    reviveSize: 3
+    reviveSize: 3,
+    stageTargets: [1000, 3000, 7000],
+    stageBonusPerStage: 100
   };
 
   // Piece catalog. tier: small | mid | large (large = 3x3 bounding box class).
@@ -449,6 +453,8 @@
       reviveUsed: false,
       gameOver: false,
       turnCount: 0,
+      stage: 1,
+      stageFloor: 0,
       rng: typeof opts.rng === 'function' ? opts.rng : mulberry32(seed)
     };
     var tray = generateTray(state);
@@ -605,11 +611,30 @@
     }
 
     // ---- Apply state -----------------------------------------------------------
+    var scoreBefore = state.score;
+    var stageBefore = state.stage || 1;
+    var stageFloorBefore = state.stageFloor || 0;
     state.comboStep = comboStep;
     state.missStreak = missStreak;
     state.feverGauge = feverGauge;
     state.score += scoreGained;
     state.turnCount += 1;
+
+    // ---- STAGE goal progression (v0.2) ---------------------------------------
+    var stagesCleared = [];
+    var stageBonus = 0;
+    var stageGuard = 0;
+    while (state.score >= stageTargetFor(state.stage || 1, rules) && stageGuard < 60) {
+      stageGuard++;
+      var clearedStage = state.stage || 1;
+      var clearedTarget = stageTargetFor(clearedStage, rules);
+      var clearedBonus = (rules.stageBonusPerStage || 0) * clearedStage;
+      stagesCleared.push({ stage: clearedStage, target: clearedTarget, bonus: clearedBonus });
+      state.stageFloor = clearedTarget;
+      state.stage = clearedStage + 1;
+      state.score += clearedBonus;
+      stageBonus += clearedBonus;
+    }
     state.tray[trayIndex] = null;
 
     // FEVER bonus: grant one 3x3 MEGA BOMB into the empty slot (the slot just used).
@@ -690,11 +715,142 @@
       feverTurns: state.feverTurns,
       bombGranted: bombGranted,
       scoreGained: scoreGained,
+      scoreBefore: scoreBefore,
       totalScore: state.score,
+      stageBefore: stageBefore,
+      stageFloorBefore: stageFloorBefore,
+      stage: state.stage || 1,
+      stageFloor: state.stageFloor || 0,
+      stagesCleared: stagesCleared,
+      stageBonus: stageBonus,
+      stageCleared: stagesCleared.length > 0,
       trayRefilled: trayRefilled,
       gameOver: gameOver,
       turnCount: state.turnCount
     };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* STAGE goals (v0.2)                                                   */
+  /* ------------------------------------------------------------------ */
+
+  function stageTargetFor(stage, rules) {
+    rules = rules || DEFAULT_RULES;
+    var targets = (rules && rules.stageTargets) || DEFAULT_RULES.stageTargets;
+    if (!targets || !targets.length) return 1000 * stage;
+    var n = Math.max(1, stage || 1);
+    if (n <= targets.length) return targets[n - 1];
+    var last = targets[targets.length - 1];
+    var step = targets.length >= 2 ? (targets[targets.length - 1] - targets[targets.length - 2]) : last;
+    return last + (n - targets.length) * step;
+  }
+
+  function stageProgress(state, rules) {
+    rules = rules || (state && state.rules) || DEFAULT_RULES;
+    var stage = (state && state.stage) || 1;
+    var floor = (state && state.stageFloor) || 0;
+    var target = stageTargetFor(stage, rules);
+    var score = state ? state.score : 0;
+    var span = Math.max(1, target - floor);
+    var pct = Math.max(0, Math.min(100, ((score - floor) / span) * 100));
+    return { stage: stage, floor: floor, target: target, score: score, pct: pct };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Predictive placement preview (v0.2)                                   */
+  /* ------------------------------------------------------------------ */
+
+  function stubRng() { return 0.5; }
+
+  function previewPlacement(state, piece, row, col) {
+    // Side-effect-free simulation of what happens if `piece` is dropped at
+    // (row, col): completed lines, every ENERGY CHAIN wave, score. Never
+    // mutates `state` and never advances state.rng (a stub RNG is used).
+    var invalid = {
+      valid: false, piece: piece || null, row: row, col: col,
+      placedCells: [], bombArea: null, lines: { rows: [], cols: [] },
+      linesCleared: 0, wave0: null, waves: [], chainDepth: 0, chainCount: 0,
+      clearedCells: 0, directCells: 0, scoreGained: 0, willClear: false,
+      preClearBoard: null
+    };
+    if (!state || !piece || !canPlace(state.board, piece, row, col)) return invalid;
+
+    var sim = {
+      rules: state.rules,
+      board: cloneBoard(state.board),
+      tray: [piece, null, null],
+      score: state.score || 0,
+      best: state.best || 0,
+      comboStep: state.comboStep || 0,
+      missStreak: state.missStreak || 0,
+      feverGauge: state.feverGauge || 0,
+      feverTurns: state.feverTurns || 0,
+      reviveUsed: !!state.reviveUsed,
+      gameOver: false,
+      turnCount: state.turnCount || 0,
+      stage: state.stage || 1,
+      stageFloor: state.stageFloor || 0,
+      rng: stubRng
+    };
+    var res = placeBlock(sim, 0, row, col);
+    if (!res.valid) return invalid;
+
+    var bombArea = null;
+    if (piece.bomb) bombArea = { row: row, col: col, w: piece.w, h: piece.h };
+
+    return {
+      valid: true,
+      piece: piece,
+      row: row,
+      col: col,
+      placedCells: res.placedCells,
+      bombArea: bombArea,
+      lines: res.lines,
+      linesCleared: res.linesCleared,
+      wave0: res.waves.length ? res.waves[0] : null,
+      waves: res.waves,
+      chainDepth: res.chainDepth,
+      chainCount: res.chainCount,
+      clearedCells: res.clearedCells,
+      directCells: res.directCells,
+      scoreGained: res.scoreGained,
+      willClear: res.clearedCells > 0,
+      preClearBoard: res.preClearBoard
+    };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Tutorial setup (v0.2)                                                */
+  /* ------------------------------------------------------------------ */
+
+  var TUTORIAL_MOVE = { slot: 0, row: 7, col: 7 };
+  var TUTORIAL_ROWS = [
+    '........',
+    '........',
+    '........',
+    '........',
+    '........',
+    '.2......',
+    '22......',
+    '1111111.'
+  ];
+
+  function applyTutorialSetup(state) {
+    // One move away from a full line; clearing it also detonates a same-colour
+    // 3-cell cluster (ENERGY CHAIN depth 1). Tray slot 0 = the guided piece.
+    state.board = boardFromRows(TUTORIAL_ROWS);
+    state.tray = [makePiece('dot', 1), makePiece('sq2', 3), makePiece('h3', 4)];
+    state.score = 0;
+    state.comboStep = 0;
+    state.missStreak = 0;
+    state.feverGauge = 0;
+    state.feverTurns = 0;
+    state.turnCount = 0;
+    state.stage = 1;
+    state.stageFloor = 0;
+    state.gameOver = false;
+    state.reviveUsed = false;
+    return state;
   }
 
   /* ------------------------------------------------------------------ */
@@ -754,6 +910,12 @@
     comboMultiplierFor: comboMultiplierFor,
     createState: createState,
     placeBlock: placeBlock,
+    previewPlacement: previewPlacement,
+    stageTargetFor: stageTargetFor,
+    stageProgress: stageProgress,
+    TUTORIAL_MOVE: TUTORIAL_MOVE,
+    TUTORIAL_ROWS: TUTORIAL_ROWS,
+    applyTutorialSetup: applyTutorialSetup,
     revive: revive
   };
 });
