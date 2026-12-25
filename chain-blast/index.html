@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#050816">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="description" content="CHAIN BLAST — 8x8 neon combo puzzle with ENERGY CHAIN domino detonations and FEVER mode.">
+  <title>CHAIN BLAST</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050816'/%3E%3Crect x='7' y='7' width='23' height='23' rx='6' fill='%2300e5ff'/%3E%3Crect x='34' y='7' width='23' height='23' rx='6' fill='%23ff2bd6'/%3E%3Crect x='7' y='34' width='23' height='23' rx='6' fill='%23ffb300'/%3E%3Crect x='34' y='34' width='23' height='23' rx='6' fill='%2300e08a'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <header id="hud">
+      <div class="hud-row">
+        <div class="stat score-box">
+          <span class="label">SCORE</span>
+          <span id="score" class="value">0</span>
+        </div>
+        <div class="hud-right">
+          <div class="stat best-box">
+            <span class="label">BEST</span>
+            <span id="best" class="best-value">0</span>
+          </div>
+          <button id="muteBtn" class="icon-btn" type="button" aria-label="Toggle sound" aria-pressed="false">
+            <svg class="ico-on" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/>
+              <path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            <svg class="ico-off" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/>
+              <path d="M16.5 9.5l4 5M20.5 9.5l-4 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="hud-row hud-row2">
+        <div id="comboBadge" class="combo-badge">COMBO &times;1</div>
+        <div class="fever-box">
+          <span class="fever-label">FEVER</span>
+          <div class="fever-track"><div id="feverFill"></div></div>
+          <span id="feverTurns" class="fever-turns"></span>
+        </div>
+      </div>
+    </header>
+
+    <main id="stage">
+      <canvas id="game" aria-label="CHAIN BLAST puzzle board"></canvas>
+    </main>
+
+    <div id="titleScreen" class="overlay">
+      <div class="title-wrap">
+        <div class="logo-sub">NEON COMBO PUZZLE</div>
+        <h1 class="logo">CHAIN<br><span>BLAST</span></h1>
+        <div class="logo-tags">
+          <span>8&times;8</span><span>ENERGY CHAIN</span><span>FEVER</span>
+        </div>
+        <button id="playBtn" class="btn btn-primary btn-play" type="button">PLAY &#9654;</button>
+        <div class="best-line">BEST <span id="titleBest">0</span></div>
+      </div>
+    </div>
+
+    <div id="gameOverScreen" class="overlay hidden">
+      <div class="over-wrap">
+        <div class="over-title">GAME OVER</div>
+        <div class="final-score">
+          <span class="label">SCORE</span>
+          <span id="finalScore" class="final-value">0</span>
+        </div>
+        <div class="final-best">
+          <span class="label">BEST</span>
+          <span id="finalBest">0</span>
+          <span id="newBest" class="new-best hidden">NEW BEST</span>
+        </div>
+        <button id="reviveBtn" class="btn btn-gold" type="button">REVIVE<small>(MOCK AD)</small></button>
+        <button id="retryBtn" class="btn btn-primary" type="button">RETRY</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="src/season-data.js"></script>
+  <script src="src/core.js"></script>
+  <script src="src/audio.js"></script>
+  <script src="src/renderer.js"></script>
+  <script src="src/main.js"></script>
+</body>
+</html>

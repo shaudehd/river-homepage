@@ -1,0 +1,182 @@
+/*
+ * CHAIN BLAST — Procedural Web Audio engine (v0.1)
+ * Zero asset weight: every sound is synthesised with oscillators/noise.
+ * No external files, works fully offline.
+ */
+(function (root) {
+  'use strict';
+
+  var ctx = null;
+  var master = null;
+  var muted = false;
+  var STORAGE_KEY = 'chain-blast:muted';
+
+  function readMuted() {
+    try { muted = root.localStorage && root.localStorage.getItem(STORAGE_KEY) === '1'; }
+    catch (e) { muted = false; }
+  }
+  readMuted();
+
+  function unlock() {
+    if (ctx) {
+      if (ctx.state === 'suspended' && ctx.resume) ctx.resume();
+      return;
+    }
+    var AC = root.AudioContext || root.webkitAudioContext;
+    if (!AC) return;
+    try {
+      ctx = new AC();
+      master = ctx.createGain();
+      master.gain.value = muted ? 0 : 0.9;
+      master.connect(ctx.destination);
+    } catch (e) { ctx = null; }
+  }
+
+  function now() { return ctx ? ctx.currentTime : 0; }
+
+  function clampFreq(f) {
+    // Keep oscillators inside the audible band and below Nyquist (avoids browser warnings).
+    return Math.max(20, Math.min(12000, f));
+  }
+
+  function tone(opts) {
+    if (!ctx || muted) return;
+    var t0 = now() + (opts.delay || 0);
+    var osc = ctx.createOscillator();
+    var g = ctx.createGain();
+    osc.type = opts.type || 'sine';
+    osc.frequency.setValueAtTime(clampFreq(opts.freq), t0);
+    if (opts.toFreq) osc.frequency.exponentialRampToValueAtTime(clampFreq(opts.toFreq), t0 + opts.dur);
+    var peak = opts.gain == null ? 0.12 : opts.gain;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(peak, t0 + (opts.attack || 0.008));
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + opts.dur);
+    var node = osc;
+    if (opts.lowpass) {
+      var f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.setValueAtTime(opts.lowpass, t0);
+      node.connect(f);
+      node = f;
+    }
+    node.connect(g);
+    g.connect(master);
+    osc.start(t0);
+    osc.stop(t0 + opts.dur + 0.03);
+  }
+
+  function noise(opts) {
+    if (!ctx || muted) return;
+    var dur = opts.dur || 0.15;
+    var t0 = now() + (opts.delay || 0);
+    var len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+    var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    var data = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    var src = ctx.createBufferSource();
+    src.buffer = buf;
+    var f = ctx.createBiquadFilter();
+    f.type = opts.filterType || 'lowpass';
+    f.frequency.value = opts.freq || 1200;
+    var g = ctx.createGain();
+    g.gain.value = opts.gain == null ? 0.12 : opts.gain;
+    src.connect(f); f.connect(g); g.connect(master);
+    src.start(t0);
+  }
+
+  // Semi-tone helper: 440 * 2^(n/12)
+  function note(n) { return 440 * Math.pow(2, n / 12); }
+
+  var Audio = {
+    unlock: unlock,
+    isMuted: function () { return muted; },
+    setMuted: function (m) {
+      muted = !!m;
+      try { if (root.localStorage) root.localStorage.setItem(STORAGE_KEY, muted ? '1' : '0'); } catch (e) {}
+      if (master && ctx) master.gain.setTargetAtTime(muted ? 0 : 0.9, now(), 0.02);
+    },
+    toggleMute: function () { Audio.setMuted(!muted); return muted; },
+
+    ui: function () {
+      unlock();
+      tone({ freq: 660, toFreq: 880, dur: 0.07, type: 'triangle', gain: 0.08 });
+    },
+
+    // Block placed: short wood/synth tick
+    tick: function () {
+      unlock();
+      tone({ freq: 520, toFreq: 240, dur: 0.055, type: 'triangle', gain: 0.14 });
+      noise({ dur: 0.03, freq: 2200, gain: 0.05, filterType: 'bandpass' });
+    },
+
+    // Line clear: bright pluck, pitch rises a semitone with the combo step
+    pop: function (comboStep) {
+      unlock();
+      var step = Math.max(0, Math.min(12, (comboStep || 1) - 1));
+      var base = 60 + step; // C4 + semitone per combo
+      tone({ freq: note(base), dur: 0.16, type: 'triangle', gain: 0.16 });
+      tone({ freq: note(base + 7), dur: 0.18, type: 'sine', gain: 0.12, delay: 0.03 });
+      tone({ freq: note(base + 12), dur: 0.22, type: 'sine', gain: 0.09, delay: 0.06 });
+    },
+
+    // ENERGY CHAIN domino wave: ascending arpeggio note per depth
+    chain: function (depth) {
+      unlock();
+      var d = Math.max(1, Math.min(8, depth || 1));
+      var base = 55 + (d - 1) * 2; // climbing ladder (whole tone per wave)
+      tone({ freq: note(base), dur: 0.12, type: 'square', gain: 0.07, lowpass: 3200 });
+      tone({ freq: note(base + 7), dur: 0.16, type: 'triangle', gain: 0.13, delay: 0.02 });
+      tone({ freq: note(base + 12), dur: 0.2, type: 'sine', gain: 0.1, delay: 0.05 });
+    },
+
+    // FEVER activation: synth brass swell
+    fever: function () {
+      unlock();
+      var t0 = now();
+      var chord = [48, 55, 60, 64, 67];
+      for (var i = 0; i < chord.length; i++) {
+        tone({ freq: note(chord[i]), dur: 0.75, type: 'sawtooth', gain: 0.075, attack: 0.12, lowpass: 1600 + i * 500, delay: i * 0.02 });
+      }
+      tone({ freq: note(72), dur: 0.5, type: 'triangle', gain: 0.1, attack: 0.05, delay: 0.25 });
+      noise({ dur: 0.5, freq: 6000, gain: 0.05, filterType: 'highpass', delay: 0.05 });
+      void t0;
+    },
+
+    // MEGA BOMB: sub-bass boom + noise burst
+    bomb: function () {
+      unlock();
+      tone({ freq: 120, toFreq: 32, dur: 0.42, type: 'sine', gain: 0.4 });
+      tone({ freq: 70, toFreq: 28, dur: 0.5, type: 'triangle', gain: 0.2 });
+      noise({ dur: 0.32, freq: 900, gain: 0.22 });
+    },
+
+    revive: function () {
+      unlock();
+      var seq = [60, 64, 67, 72, 76];
+      for (var i = 0; i < seq.length; i++) {
+        tone({ freq: note(seq[i]), dur: 0.16, type: 'triangle', gain: 0.13, delay: i * 0.06 });
+      }
+    },
+
+    gameOver: function () {
+      unlock();
+      var seq = [67, 63, 60, 55];
+      for (var i = 0; i < seq.length; i++) {
+        tone({ freq: note(seq[i]), dur: 0.3, type: 'triangle', gain: 0.12, delay: i * 0.14 });
+      }
+    },
+
+    error: function () {
+      unlock();
+      tone({ freq: 190, toFreq: 120, dur: 0.11, type: 'sawtooth', gain: 0.07, lowpass: 800 });
+    },
+
+    vibrate: function (pattern) {
+      try {
+        if (root.navigator && typeof root.navigator.vibrate === 'function') root.navigator.vibrate(pattern);
+      } catch (e) {}
+    }
+  };
+
+  root.ChainBlastAudio = Audio;
+})(typeof window !== 'undefined' ? window : globalThis);
