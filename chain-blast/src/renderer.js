@@ -942,20 +942,28 @@
 
       // 1) where the piece would land
       if (pv.bombArea) {
+        // v0.6.1: 3x3 bomb 9-cell explosion forecast — per-cell glow + strong
+        // gold/orange dashed border around all 9 cells (matches tray '3×3 폭탄').
         var ba = pv.bombArea;
-        for (var br = 0; br < ba.h; br++) {
-          for (var bc = 0; bc < ba.w; bc++) {
-            overlayCell(L, ba.row + br, ba.col + bc, GOLD.base, 0.16 + 0.14 * pulse, baseA);
+        var bx0 = L.boardX + ba.col * cell;
+        var by0 = L.boardY + ba.row * cell;
+        var bw = ba.w * cell, bh = ba.h * cell;
+        var gold = th.fever || '#ffd43b';
+        var orange = '#ff9d2e';
+        var br, bc;
+        for (br = 0; br < ba.h; br++) {
+          for (bc = 0; bc < ba.w; bc++) {
+            overlayCell(L, ba.row + br, ba.col + bc, gold, 0.32 + 0.18 * pulse, baseA);
           }
         }
+        // soft outer glow filling the whole 3x3 block
         ctx.save();
-        ctx.globalAlpha = baseA * (0.75 + 0.25 * pulse);
-        ctx.strokeStyle = GOLD.light;
-        ctx.shadowColor = GOLD.base;
-        ctx.shadowBlur = 16;
-        ctx.lineWidth = Math.max(2, cell * 0.06);
-        roundRectPath(ctx, L.boardX + ba.col * cell + 2, L.boardY + ba.row * cell + 2, ba.w * cell - 4, ba.h * cell - 4, cell * 0.24);
-        ctx.stroke();
+        ctx.globalAlpha = baseA * (0.18 + 0.12 * pulse);
+        ctx.shadowColor = orange;
+        ctx.shadowBlur = 30;
+        ctx.fillStyle = gold;
+        roundRectPath(ctx, bx0 + 2, by0 + 2, bw - 4, bh - 4, cell * 0.24);
+        ctx.fill();
         ctx.restore();
       } else if (pv.placedCells) {
         for (var k = 0; k < pv.placedCells.length; k++) {
@@ -1039,9 +1047,130 @@
       }
     }
 
+    // v0.6.1: strong gold/orange dashed border + glow around the 3x3 blast zone.
+    // Drawn above the dragged bomb piece so the 9-cell outline always stays visible.
+    function drawBombAreaOutline(scene, L) {
+      var pv = scene.preview;
+      if (!pv || !pv.valid || !pv.bombArea) return;
+      var ba = pv.bombArea;
+      var cell = L.cell;
+      var th = theme();
+      var soft = !!scene.previewSoft;
+      var t = scene.time;
+      var pulse = 0.5 + 0.5 * Math.sin(t * 7.5);
+      var baseA = soft ? 0.62 : 1;
+      var gold = th.fever || '#ffd43b';
+      var orange = '#ff9d2e';
+      var bx0 = L.boardX + ba.col * cell;
+      var by0 = L.boardY + ba.row * cell;
+      var bw = ba.w * cell, bh = ba.h * cell;
+      ctx.save();
+      // 9 individual cell frames so the whole 3x3 zone reads as nine highlighted cells
+      ctx.globalAlpha = baseA * (0.62 + 0.30 * pulse);
+      ctx.strokeStyle = gold;
+      ctx.shadowColor = orange;
+      ctx.shadowBlur = 8;
+      ctx.lineWidth = Math.max(1.2, cell * 0.042);
+      for (var rr = 0; rr < ba.h; rr++) {
+        for (var cc = 0; cc < ba.w; cc++) {
+          roundRectPath(ctx, bx0 + cc * cell + cell * 0.09, by0 + rr * cell + cell * 0.09, cell * 0.82, cell * 0.82, cell * 0.17);
+          ctx.stroke();
+        }
+      }
+      // thick orange glow stroke just outside the 3x3 block
+      ctx.globalAlpha = baseA * (0.62 + 0.30 * pulse);
+      ctx.strokeStyle = orange;
+      ctx.shadowColor = orange;
+      ctx.shadowBlur = 24 + 10 * pulse;
+      ctx.lineWidth = Math.max(3, cell * 0.11);
+      roundRectPath(ctx, bx0 - 3, by0 - 3, bw + 6, bh + 6, cell * 0.26);
+      ctx.stroke();
+      // animated bright-gold dashed border (marching ants)
+      ctx.globalAlpha = baseA * 0.98;
+      ctx.strokeStyle = '#fff6bf';
+      ctx.shadowColor = gold;
+      ctx.shadowBlur = 18;
+      ctx.lineWidth = Math.max(2.4, cell * 0.075);
+      ctx.setLineDash([cell * 0.36, cell * 0.22]);
+      ctx.lineDashOffset = -t * cell * 1.7;
+      roundRectPath(ctx, bx0 - 1.5, by0 - 1.5, bw + 3, bh + 3, cell * 0.23);
+      ctx.stroke();
+      // second inner orange dashed line (opposite direction) for a two-tone dashed edge
+      ctx.globalAlpha = baseA * 0.92;
+      ctx.strokeStyle = orange;
+      ctx.shadowColor = orange;
+      ctx.shadowBlur = 10;
+      ctx.lineWidth = Math.max(1.5, cell * 0.045);
+      ctx.setLineDash([cell * 0.18, cell * 0.30]);
+      ctx.lineDashOffset = t * cell * 1.25;
+      roundRectPath(ctx, bx0 + cell * 0.05, by0 + cell * 0.05, bw - cell * 0.10, bh - cell * 0.10, cell * 0.20);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // v0.6.1: forecast pill above/below the 3x3 blast zone: "3×3 · 9칸 폭발!"
+    // (+ ice cell count when the blast touches ice; + points / chain when it clears).
+    function drawBombPreviewLabel(scene, L) {
+      var pv = scene.preview;
+      if (!pv || !pv.valid || !pv.bombArea) return;
+      var ba = pv.bombArea;
+      var cell = L.cell;
+      var soft = !!scene.previewSoft;
+      var pulse = 0.5 + 0.5 * Math.sin(scene.time * 7.5);
+      var iceN = (pv.iceHits && pv.iceHits.length) || 0;
+      var label = '3\u00d73 \u00b7 9\uce78 \ud3ed\ubc1c!';
+      if (iceN > 0) label += ' \u00b7 \uc5bc\uc74c ' + iceN + '\uce78';
+      if (pv.willClear) {
+        label += '  +' + Number(pv.scoreGained || 0).toLocaleString('en-US');
+        if (pv.chainDepth > 0) label += '  CHAIN \u00d7' + pv.chainDepth;
+      }
+      var maxW = L.boardSize - 8;
+      var fs = Math.max(11, Math.round(cell * 0.30));
+      var font = '900 ' + fs + 'px "Arial Black", system-ui, sans-serif';
+      ctx.save();
+      ctx.font = font;
+      var tw = ctx.measureText(label).width + 20;
+      if (tw > maxW) {
+        fs = Math.max(8, Math.floor(fs * (maxW - 20) / (tw - 20)));
+        font = '900 ' + fs + 'px "Arial Black", system-ui, sans-serif';
+        ctx.font = font;
+        tw = ctx.measureText(label).width + 20;
+      }
+      var ph = fs + 9;
+      var bx0 = L.boardX + ba.col * cell;
+      var by0 = L.boardY + ba.row * cell;
+      var bw = ba.w * cell, bh = ba.h * cell;
+      var cx = bx0 + bw / 2;
+      cx = Math.max(L.boardX + tw / 2 + 1, Math.min(L.boardX + L.boardSize - tw / 2 - 1, cx));
+      var cy;
+      if (by0 - L.boardY >= ph + 6) cy = by0 - ph / 2 - 4;                          // above the 3x3
+      else if (L.boardY + L.boardSize - (by0 + bh) >= ph + 6) cy = by0 + bh + ph / 2 + 4; // below
+      else cy = by0 + bh - ph / 2 - 4;                                               // inside, bottom edge
+      ctx.globalAlpha = (soft ? 0.78 : 1) * (0.9 + 0.1 * pulse);
+      roundRectPath(ctx, cx - tw / 2, cy - ph / 2, tw, ph, ph / 2);
+      var grd = ctx.createLinearGradient(0, cy - ph / 2, 0, cy + ph / 2);
+      grd.addColorStop(0, '#ffe680');
+      grd.addColorStop(1, '#ff9d2e');
+      ctx.fillStyle = grd;
+      ctx.shadowColor = '#ffd43b';
+      ctx.shadowBlur = 14 + 6 * pulse;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = '#fff6bf';
+      ctx.stroke();
+      ctx.fillStyle = '#1a0e00';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, cx, cy + 1);
+      ctx.restore();
+    }
+
     function drawPreviewChips(scene, L) {
       var pv = scene.preview;
       if (!pv || !pv.valid || !pv.willClear) return;
+      if (pv.bombArea) return; // v0.6.1: the bomb forecast pill carries points/chain
       var cell = L.cell;
       var th = theme();
       var soft = !!scene.previewSoft;
@@ -1254,6 +1383,7 @@
     function drawGhost(scene, L) {
       var g = scene.ghost;
       if (!g || !g.piece) return;
+      if (g.piece.bomb && g.valid) return; // v0.6.1: the 9-cell gold bomb forecast replaces the cyan ghost
       var cell = L.cell;
       var n = L.n || 8;
       var lock = Math.max(0, scene.lockedRows || 0);
@@ -1336,7 +1466,54 @@
           }
         }
         ctx.restore();
+        if (piece.bomb) drawBombTrayBadge(s, piece, tc);
       }
+    }
+
+    // v0.6.1: high-contrast "3×3 폭탄" badge on the 3x3 BONUS/MEGA BOMB tray slot
+    function drawBombTrayBadge(s, piece, tc) {
+      var text = '3\u00d73 \ud3ed\ud0c4';
+      var fs = Math.max(10, Math.round(tc * 0.50));
+      var font = '900 ' + fs + 'px "Arial Black", system-ui, sans-serif';
+      ctx.save();
+      ctx.font = font;
+      var tw = ctx.measureText(text).width;
+      var ph = fs + 6;
+      var pw = tw + 14;
+      var maxW = s.w - 6;
+      if (pw > maxW) {
+        fs = Math.max(7, Math.floor(fs * (maxW - 14) / tw));
+        font = '900 ' + fs + 'px "Arial Black", system-ui, sans-serif';
+        ctx.font = font;
+        tw = ctx.measureText(text).width;
+        ph = fs + 6;
+        pw = tw + 14;
+      }
+      var px = s.x + (s.w - pw) / 2;
+      // keep the badge inside the slot, just above the 3x3 block (or below / overlapping top if tight)
+      var pieceH = piece.h * tc;
+      var oy = s.y + (s.h - pieceH) / 2;
+      var py;
+      if (oy - s.y >= ph + 2) py = oy - ph - 2;
+      else if (s.y + s.h - (oy + pieceH) >= ph + 2) py = oy + pieceH + 2;
+      else py = Math.max(s.y + 1, oy + 1 - ph * 0.5);
+      roundRectPath(ctx, px, py, pw, ph, ph / 2);
+      var grd = ctx.createLinearGradient(0, py, 0, py + ph);
+      grd.addColorStop(0, '#ffe680');
+      grd.addColorStop(1, '#ff9d2e');
+      ctx.fillStyle = grd;
+      ctx.shadowColor = '#ffd43b';
+      ctx.shadowBlur = 10;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = '#fff6bf';
+      ctx.stroke();
+      ctx.fillStyle = '#1a0e00';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, s.x + s.w / 2, py + ph / 2 + 1);
+      ctx.restore();
     }
 
     function drawDragPiece(scene, L) {
@@ -1344,7 +1521,8 @@
       if (!d || !d.piece) return;
       var cell = L.cell;
       ctx.save();
-      ctx.globalAlpha = 0.96;
+      // v0.6.1: a dragged 3x3 bomb is drawn translucent so the gold 9-cell forecast glows through
+      ctx.globalAlpha = d.piece.bomb ? 0.58 : 0.96;
       for (var k = 0; k < d.piece.cells.length; k++) {
         var dr = d.piece.cells[k][0], dc = d.piece.cells[k][1];
         var x = d.topX + dc * cell, y = d.topY + dr * cell;
@@ -1500,11 +1678,13 @@
       if (scene.preview) drawPreview(scene, L);
       drawBoosterTarget(scene, L, th);
       drawExpandFx(scene, L, th);
+      if (scene.preview) drawBombPreviewLabel(scene, L);
       if (scene.preview) drawPreviewChips(scene, L);
       ctx.restore();
 
       drawTray(scene, L);
       drawDragPiece(scene, L);
+      if (scene.preview) drawBombAreaOutline(scene, L);
       if (scene.tutorial) drawTutorial(scene, L);
 
       ctx.restore();

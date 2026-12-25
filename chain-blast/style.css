@@ -1264,3 +1264,13 @@ body::before {
   .ci-card .ci-reward { font-size: 8.5px; }
   .modal-sub { font-size: 10px; }
 }
+
+/* ============================== v0.6.1 additions (3×3 bomb clarity) ============================== */
+.toast.toast-bomb {
+  border-color: rgba(255, 157, 46, 0.95);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 22px rgba(255, 157, 46, 0.55);
+}
+.toast.toast-bomb .toast-body b { color: #ffe066; }
+.toast.toast-bomb .toast-body small { color: #fff3c4; font-weight: 800; }
+.help-card.help-bomb { border-color: rgba(255, 157, 46, 0.55); }
+.help-card.help-bomb .help-text b { color: #ffe066; }

@@ -8,7 +8,7 @@
   <meta name="description" content="CHAIN BLAST — neon combo puzzle: 30 chapters, 8x8 to 12x12 expanding boards, ENERGY CHAIN domino detonations, ICE obstacles, FEVER mode, 3 boosters, treasure chests, WIN STREAK, 7-day check-in and a daily challenge.">
   <title>CHAIN BLAST</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050816'/%3E%3Crect x='7' y='7' width='23' height='23' rx='6' fill='%2300e5ff'/%3E%3Crect x='34' y='7' width='23' height='23' rx='6' fill='%23ff2bd6'/%3E%3Crect x='7' y='34' width='23' height='23' rx='6' fill='%23ffb300'/%3E%3Crect x='34' y='34' width='23' height='23' rx='6' fill='%2300e08a'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=0.6">
+  <link rel="stylesheet" href="style.css?v=0.6.1">
 </head>
 <body>
   <div id="app">
@@ -263,6 +263,27 @@
           </div>
           <div class="help-text"><b>챕터 · 얼음 · 부스터</b><span>MOVES 안에 목표 달성 → CHAPTER CLEAR! 얼음은 2번 맞히다 파괴, 잠긴 위쪽 줄은 돌파하면 열려요!</span></div>
         </div>
+        <!-- v0.6.1: 3x3 golden bomb (BONUS BOMB / MEGA BOMB) one-line rule card -->
+        <div class="help-card help-bomb">
+          <div class="help-art">
+            <svg viewBox="0 0 132 44" width="132" height="44" aria-hidden="true">
+              <rect x="2" y="4" width="40" height="36" rx="7" fill="rgba(255,212,59,0.14)" stroke="#ffb300" stroke-width="2" stroke-dasharray="4 3"/>
+              <rect x="5.7" y="7.5" width="9.5" height="9.5" rx="2.4" fill="#ffd43b"/>
+              <rect x="16.9" y="7.5" width="9.5" height="9.5" rx="2.4" fill="#ffd43b"/>
+              <rect x="28.1" y="7.5" width="9.5" height="9.5" rx="2.4" fill="#ffd43b"/>
+              <rect x="5.7" y="18.7" width="9.5" height="9.5" rx="2.4" fill="#ffd43b"/>
+              <rect x="16.9" y="18.7" width="9.5" height="9.5" rx="2.4" fill="#ffb300"/>
+              <rect x="28.1" y="18.7" width="9.5" height="9.5" rx="2.4" fill="#ffd43b"/>
+              <rect x="5.7" y="29.9" width="9.5" height="9.5" rx="2.4" fill="#ffd43b"/>
+              <rect x="16.9" y="29.9" width="9.5" height="9.5" rx="2.4" fill="#ffd43b"/>
+              <rect x="28.1" y="29.9" width="9.5" height="9.5" rx="2.4" fill="#ffd43b"/>
+              <path d="M21.6 14.5l2.1 4.5 4.9.5-3.7 3.3 1.1 4.8-4.4-2.5-4.4 2.5 1.1-4.8-3.7-3.3 4.9-.5z" fill="#fffbe0" stroke="#1a0e00" stroke-width="0.9"/>
+              <path d="M50 22h14M68 22h10" stroke="#ffb300" stroke-width="3" stroke-linecap="round" stroke-dasharray="3 5"/>
+              <path d="M112 4l4 12 11-6-8 11 12 3-13 3 5 11-10-8-4 10-2-13-11 5 8-10-11-4 12-2-3-10z" fill="#fffbe0"/>
+            </svg>
+          </div>
+          <div class="help-text"><b>3×3 황금 폭탄</b><span>아무 칸에 놓으면 9칸 즉시 폭발! 얼음도 함께 파쇄돼요.</span></div>
+        </div>
         <div class="help-actions">
           <button id="helpTutorialBtn" class="btn btn-small btn-primary" type="button">튜토리얼 다시 보기</button>
           <button id="helpCloseBtn" class="btn btn-small btn-ghost" type="button">닫기</button>
@@ -390,11 +411,11 @@
   <div id="coinLayer" class="coin-layer" aria-hidden="true"></div>
   <div id="tensionChip" class="tension-chip hidden" role="status">💓 딱 조금만 더!</div>
 
-  <script src="src/season-data.js?v=0.6"></script>
-  <script src="src/chapters.js?v=0.6"></script>
-  <script src="src/core.js?v=0.6"></script>
-  <script src="src/audio.js?v=0.6"></script>
-  <script src="src/renderer.js?v=0.6"></script>
-  <script src="src/main.js?v=0.6"></script>
+  <script src="src/season-data.js?v=0.6.1"></script>
+  <script src="src/chapters.js?v=0.6.1"></script>
+  <script src="src/core.js?v=0.6.1"></script>
+  <script src="src/audio.js?v=0.6.1"></script>
+  <script src="src/renderer.js?v=0.6.1"></script>
+  <script src="src/main.js?v=0.6.1"></script>
 </body>
 </html>

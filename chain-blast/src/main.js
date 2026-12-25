@@ -58,6 +58,8 @@
   var checkinScreen, checkinGrid, checkinTotalEl, checkinNoteEl, checkinClaimBtn, checkinCloseBtn;
   var dailyChallengeCard, dailyChallengeDateEl, dailyChallengeInfoEl, dailyChallengeBadgeEl;
   var resetDataBtn, resetConfirm, resetConfirmYes, resetConfirmNo;
+  // v0.6.1: one short toast the first time a 3x3 bomb appears in the tray in a run
+  var bombToastShown = false;
 
   var renderer = null;
   var season = null;
@@ -785,6 +787,22 @@
     updateHud();
   }
 
+  // v0.6.1: 3x3 BONUS/MEGA BOMB clarity — one short toast when a bomb first shows
+  // up in the tray during a run (streak drop at chapter start, or a FEVER grant).
+  function trayHasBomb() {
+    if (!state || !state.tray) return false;
+    for (var i = 0; i < state.tray.length; i++) {
+      if (state.tray[i] && state.tray[i].bomb) return true;
+    }
+    return false;
+  }
+
+  function announceBombTray() {
+    if (bombToastShown || !trayHasBomb()) return;
+    bombToastShown = true;
+    showToast('\ud83d\udca5', '\ubcf4\ub108\uc2a4 3\u00d73 \ud3ed\ud0c4!', '\uc544\ubb34 \uacf3\uc5d0 \ub193\uc73c\uba74 9\uce78 \ud3ed\ubc1c!', 'bomb');
+  }
+
   function celebrateStreakDrop() {
     // v0.5 streak >= 2: the free gold 3x3 BONUS BOMB just landed in tray slot 2.
     var th = currentTheme();
@@ -863,6 +881,7 @@
     tutorial.active = false;
     tutorialPreview = null;
     pendingTutorialClear = false;
+    bombToastShown = false;
     if (wantTutorial) {
       Core.applyTutorialSetup(state);
       tutorial.active = true;
@@ -885,6 +904,8 @@
     updateHud();
     // v0.5 streak >= 2: short FREE BOMB drop celebration right after the chapter starts
     if (!infinite && !tutorial.active && state.streakBomb) celebrateStreakDrop();
+    // v0.6.1: if a 3x3 bomb is in the tray (streak BONUS BOMB), show the one-line rule toast
+    announceBombTray();
     window.__cb && (window.__cb.lastStartAt = Date.now());
   }
 
@@ -2130,6 +2151,7 @@
       completeTutorial();
     }
     if (res.autoShuffled) showToast('🔄', '트레이 자동 셔플', '막혀서 새 블록으로 교체했어요', 'item');
+    if (res.bombGranted) announceBombTray(); // v0.6.1: FEVER MEGA BOMB first appearance
     if (state.mode === 'chapter') {
       if (res.chapterComplete) { showChapterClear(res); return; }
       if (res.chapterFailed) { showChapterFail(res); return; }
