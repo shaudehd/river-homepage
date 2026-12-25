@@ -58,6 +58,8 @@ document.addEventListener('click', function (e) {
     gtag('event', 'site_click', { site: 'biz_kim', target: href, transport_type: 'beacon' });
   } else if (/(^|\/)video\.html([?#]|$)/i.test(href)) {
     gtag('event', 'site_click', { site: 'biz_kim', target: 'video.html', transport_type: 'beacon' });
+  } else if (/(^|\.)youtu\.be\//i.test(href) || /youtube\.com\/watch/i.test(href)) {
+    gtag('event', 'youtube_click', { site: 'biz_kim', target: 'briefing_1m43s', transport_type: 'beacon' });
   }
 }, true);
 </script>
@@ -585,6 +587,15 @@ body {
           <span class="site-meta">김성준 팀장 직통 · 010-4309-7892</span>
         </span>
         <span class="site-go" aria-hidden="true">재생<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-arrow"/></svg></span>
+      </a>
+
+      <a class="site" href="https://youtu.be/tQ8op1HwFlQ" target="_blank" rel="noopener noreferrer" aria-label="🎬 1분 43초 분양 브리핑 영상 보기 — 유튜브 리버 채널 (새 탭)">
+        <span class="site-thumb site-thumb--play"><img src="assets/yt-brief-thumb.webp" alt="" width="240" height="240" loading="lazy" decoding="async"><span class="site-play" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.2v13.6L19 12z"/></svg></span></span>
+        <span class="site-body">
+          <strong class="site-name">🎬 1분 43초 분양 브리핑 영상 보기</strong>
+          <span class="site-meta">유튜브 · 화성 향남 롯데캐슬 시그니처 총정리</span>
+        </span>
+        <span class="site-go" aria-hidden="true">보기<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-arrow"/></svg></span>
       </a>
     </section>
 
