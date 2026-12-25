@@ -472,7 +472,7 @@
         <span class="brand-name">RIVER</span>
       </div>
       <h1>리버 4매체 광고 현황판</h1>
-      <div class="sub">GA4 G-NEGXT63QYY · 기준 2026-12-24 13:16</div>
+      <div class="sub">GA4 G-NEGXT63QYY · 기준 2026-12-25 21:06</div>
     </div>
     <div class="header-actions">
       <button class="btn-refresh" type="button" id="reloadBtn">↻ 새로고침</button>
@@ -520,22 +520,22 @@
   <section class="card" aria-label="연동 및 준비 현황">
     <div class="sec-head">
       <h2 class="sec-title">연동 · 준비 현황</h2>
-      <span class="sec-meta">2026-12-24 기준</span>
+      <span class="sec-meta">2026-12-25 21:06 기준</span>
     </div>
     <div class="status-list">
       <div class="status-row">
         <div class="status-main">
           <div class="status-name">네이버 GFA</div>
-          <div class="status-note">향남 비즈채널 · 푸터 사업자 정보 반영 후 소명 제출 (12-24 12:31 재검토)</div>
+          <div class="status-note">향남 비즈채널 · 12-24 12:31 재검토 제출 · 이후 상태 미확인</div>
         </div>
         <span class="badge wait"><span class="dot"></span>검토 중</span>
       </div>
       <div class="status-row">
         <div class="status-main">
-          <div class="status-name">김성준 팀장 3매체</div>
-          <div class="status-note">카카오 · 당근 2매체 승인 완료 · 집행 개시 대기</div>
+          <div class="status-name">김성준 팀장 4매체</div>
+          <div class="status-note">카카오 · 당근 2매체 · 메타 모두 집행 중 (12-24 16:59 ON · 메타 검토 통과)</div>
         </div>
-        <span class="badge off"><span class="dot"></span>승인 · OFF 대기</span>
+        <span class="badge on"><span class="dot"></span>4매체 ON</span>
       </div>
       <div class="status-row">
         <div class="status-main">
@@ -573,7 +573,7 @@
 
   <div class="footnote">
     <p>각 매체 숫자는 마지막으로 화면에서 직접 확인한 시각 기준입니다. 자동 업데이트 API가 없는 매체는 피클 앱 <strong>리버 광고 현황판</strong>의 <strong>최신화 요청</strong>으로 갱신됩니다.</p>
-    <p>향남 새 소재 48시간 비교 점검은 <strong>2026-12-25 18:00 예정</strong>입니다.</p>
+    <p>향남 직통 새 소재 48시간 비교 점검 완료(12-25 18:26) — 48시간 구간 CTR <strong>0.65%</strong> (교체 전 0.43%) · 업종 평균 1.87%.</p>
     <p class="privacy">보안을 위해 내부 계정 번호·잔액은 제외되어 있습니다. 상세 잔액은 피클 앱 현황판에서 확인하세요.</p>
   </div>
 
@@ -591,12 +591,12 @@ const CAMPAIGNS = [
     name: '양양 8,665평',
     status: 'on',
     statusLabel: '집행 중',
-    impressions: 90545,
-    clicks: 480,
-    ctr: '0.53%',
-    cpc: 25,
-    note: '도달 37,799명 · 12-28 종료',
-    updated: '12-23 11:18 기준'
+    impressions: 262463,
+    clicks: 1543,
+    ctr: '0.59%',
+    cpc: 23,
+    note: '도달 80,095명 · 12-28 종료',
+    updated: '12-25 21:03 기준'
   },
   {
     id: 'daangn-pro-yy',
@@ -605,12 +605,12 @@ const CAMPAIGNS = [
     name: '양양 3D 투어 영상',
     status: 'on',
     statusLabel: '운영 중',
-    impressions: 3019,
-    clicks: 71,
-    ctr: '2.36%',
-    cpc: 166,
-    note: '도달 2,705명 · 클릭률 1위',
-    updated: '12-23 11:09 기준'
+    impressions: 14155,
+    clicks: 266,
+    ctr: '1.88%',
+    cpc: 134,
+    note: '도달 10,471명 · 일 10,000원',
+    updated: '12-25 21:02 기준'
   },
   {
     id: 'daangn-lite-yy',
@@ -619,12 +619,12 @@ const CAMPAIGNS = [
     name: '양양 웹사이트 #10',
     status: 'on',
     statusLabel: '광고 중',
-    impressions: 4461,
-    clicks: 51,
-    ctr: '1.15%',
-    cpc: 195,
-    note: '새 썸네일 반영 완료',
-    updated: '12-23 15:39 기준'
+    impressions: 11183,
+    clicks: 214,
+    ctr: '1.92%',
+    cpc: 155,
+    note: '오늘 8,840원 사용 · 12-28 종료',
+    updated: '12-25 21:06 기준'
   },
   {
     id: 'meta-yy',
@@ -633,12 +633,68 @@ const CAMPAIGNS = [
     name: '양양 8,665평 1×1',
     status: 'on',
     statusLabel: '활동 중',
-    impressions: 0,
-    clicks: 0,
-    ctr: '—',
-    cpc: 0,
-    note: '서울·강릉·양양 +40km · 25~64세',
-    updated: '12-24 13:16 신규 ON'
+    impressions: 2947,
+    clicks: 194,
+    ctr: '6.57%',
+    cpc: 76,
+    note: '도달 2,485명 · 링크 클릭 기준',
+    updated: '12-25 21:05 기준'
+  },
+  {
+    id: 'kakao-hm-kim',
+    site: 'hyangnam',
+    media: '카카오모먼트',
+    name: '향남 시그니처 (김성준 팀장)',
+    status: 'on',
+    statusLabel: '집행 중',
+    impressions: 64707,
+    clicks: 382,
+    ctr: '0.59%',
+    cpc: 45,
+    note: '도달 11,055명 · 12-28 종료',
+    updated: '12-25 21:03 기준'
+  },
+  {
+    id: 'daangn-pro-hm-kim',
+    site: 'hyangnam',
+    media: '당근 전문가모드',
+    name: '향남 27초 영상 (김성준 팀장)',
+    status: 'on',
+    statusLabel: '운영 중',
+    impressions: 6724,
+    clicks: 39,
+    ctr: '0.59%',
+    cpc: 283,
+    note: '도달 5,053명 · 일 10,000원',
+    updated: '12-25 21:02 기준'
+  },
+  {
+    id: 'daangn-lite-hm-kim',
+    site: 'hyangnam',
+    media: '당근 간편모드',
+    name: '향남 롯데캐슬 시그니처 (김성준 팀장)',
+    status: 'on',
+    statusLabel: '광고 중',
+    impressions: 3627,
+    clicks: 35,
+    ctr: '0.97%',
+    cpc: 399,
+    note: '오늘 예산 소진 · 12-28 종료',
+    updated: '12-25 21:06 기준'
+  },
+  {
+    id: 'meta-hm-kim',
+    site: 'hyangnam',
+    media: '메타 (FB·IG)',
+    name: '향남 김성준 팀장 1×1',
+    status: 'on',
+    statusLabel: '활동 중',
+    impressions: 2142,
+    clicks: 53,
+    ctr: '2.47%',
+    cpc: 227,
+    note: '도달 1,813명 · 검토 통과',
+    updated: '12-25 21:05 기준'
   },
   {
     id: 'daangn-lite-hm',
@@ -647,12 +703,12 @@ const CAMPAIGNS = [
     name: '향남 직통 랜딩',
     status: 'on',
     statusLabel: '광고 중',
-    impressions: 3510,
-    clicks: 15,
-    ctr: '0.43%',
-    cpc: 430,
-    note: '새 1:1 소재 · 12/25 18:00 비교 점검',
-    updated: '12-23 17:40 교체 반영'
+    impressions: 9941,
+    clicks: 58,
+    ctr: '0.59%',
+    cpc: 566,
+    note: '오늘 예산 소진 · 48h 점검 완료',
+    updated: '12-25 21:06 기준'
   },
   {
     id: 'meta-hm',
@@ -666,7 +722,7 @@ const CAMPAIGNS = [
     ctr: '—',
     cpc: 0,
     note: '향남 랜딩 보강 후 게시 예정',
-    updated: '12-24 13:16 기준'
+    updated: '12-25 21:05 기준'
   },
   {
     id: 'naver-gfa-hm',
@@ -681,20 +737,6 @@ const CAMPAIGNS = [
     cpc: 0,
     note: '푸터 사업자 정보 반영 · 소명 제출',
     updated: '12-24 12:31 재검토'
-  },
-  {
-    id: 'team-3-hm',
-    site: 'hyangnam',
-    media: '카카오 · 당근(2)',
-    name: '향남 김성준 팀장 3매체',
-    status: 'off',
-    statusLabel: '승인 · OFF 대기',
-    impressions: 0,
-    clicks: 0,
-    ctr: '—',
-    cpc: 0,
-    note: '승인 완료 · 집행 개시 대기',
-    updated: '12-23 기준'
   }
 ];
 
