@@ -1,5 +1,5 @@
 /*
- * CHAIN BLAST — Main state machine + input + animation timeline (v0.4)
+ * CHAIN BLAST — Main state machine + input + animation timeline (v0.5)
  * Modes: title -> play -> over(inf) | clear(chapter) | fail(chapter)
  * v0.2: drag predictive preview, first-game interactive finger tutorial,
  * STAGE goal bar + celebration, always-on rule badges + help popup.
@@ -10,6 +10,11 @@
  * expanding grid (locked sky rows unlock with EXPANDED! +2 ROWS!),
  * 3 booster items (hammer / bomb / shuffle) with coin purchase popup,
  * infinite mode kept as a small title button.
+ * v0.5: clear treasure chest (3-pick-1: open button -> 3 gold chests ->
+ * lid burst reveal with odds), WIN STREAK badge + streak>=2 free BONUS BOMB
+ * drop + streak>=3 +25% coins, CLUTCH CLEAR badge, MOVES<=4 heartbeat
+ * tension (border + critical moves pulse + tickUrgent + chip), combo burst
+ * chords and 0.09s hitstop + board zoom pulse on combo>=3 / chain>=2.
  */
 (function () {
   'use strict';
@@ -40,6 +45,9 @@
   var achScreen, achList, achCountEl, achTotalEl, achCloseBtn;
   var missionScreen, missionList, missionDateEl, missionCloseBtn;
   var toastLayer, coinLayer;
+  // v0.5 elements
+  var streakBadgeEl, tensionChipEl, clearStreakBadgeEl, clearStreakBonusEl, clearClutchBadgeEl;
+  var chestPanelEl, chestOpenBtn, chestRowEl, chestResultEl, chestOddsEl;
 
   var renderer = null;
   var season = null;
@@ -72,6 +80,15 @@
   var lastClearInfo = null;     // { chapterId, stars, nextId }
   var pendingClear = null;      // { res, at }
   var pendingFail = null;       // { res, at }
+
+  // v0.5 state
+  var pendingFailReset = false; // fail screen shown, waiting: continue keeps the streak, retry/map resets it
+  var chest = { ready: false, revealed: false, done: false, rewards: [], picked: -1, clearCoins: 0, result: null };
+  var zoomFx = { startAt: -1, dur: 0.34, amt: 0.04 };
+  var tensionChipShown = false;
+  var lastSfx = { tickUrgentAt: -1, comboBurstAt: -1, chestOpenAt: -1, jackpotAt: -1, streakDropAt: -1, hitstopAt: -1 };
+  var chestForce = null;       // debug hook: force the next 3 chest rewards (not used by gameplay)
+  var lastScene = null;        // last rendered scene snapshot (debug hook)
 
   var clock = 0;
   var lastTs = 0;
@@ -210,6 +227,194 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* v0.5: WIN STREAK · CLUTCH · treasure chest helpers                  */
+  /* ------------------------------------------------------------------ */
+
+  function updateStreakHud() {
+    if (!streakBadgeEl) return;
+    var info = Core.streakInfo(profile && profile.streak);
+    if (info.active) {
+      streakBadgeEl.textContent = info.label;
+      streakBadgeEl.classList.remove('hidden');
+      streakBadgeEl.classList.toggle('hot', info.streak >= 2);
+    } else {
+      streakBadgeEl.classList.add('hidden');
+      streakBadgeEl.textContent = '';
+    }
+  }
+
+  function resetPendingFailStreak() {
+    if (!pendingFailReset) return;
+    pendingFailReset = false;
+    if (profile && profile.streak) {
+      Core.resetStreak(profile);
+      saveProfile();
+      updateRewardHud();
+    }
+    updateStreakHud();
+  }
+
+  function resetChest() {
+    chest = { ready: false, revealed: false, done: false, rewards: [], picked: -1, clearCoins: 0, result: null };
+    if (chestOpenBtn) chestOpenBtn.classList.remove('hidden');
+    if (chestRowEl) {
+      chestRowEl.classList.add('hidden');
+      var btns = chestRowEl.querySelectorAll('.chest-btn');
+      for (var i = 0; i < btns.length; i++) {
+        btns[i].classList.remove('open', 'revealed', 'sealed', 'jackpot');
+        btns[i].disabled = false;
+        var b = btns[i].querySelector('.chest-reward b');
+        var e = btns[i].querySelector('.chest-reward em');
+        if (b) b.textContent = '';
+        if (e) e.textContent = '';
+      }
+    }
+    if (chestResultEl) { chestResultEl.classList.add('hidden'); chestResultEl.classList.remove('jackpot', 'other-win'); chestResultEl.textContent = ''; }
+  }
+
+  function renderChestOdds() {
+    if (!chestOddsEl) return;
+    var pool = Core.chestPool();
+    var parts = [];
+    for (var i = 0; i < pool.length; i++) parts.push('<span class="odd">' + pool[i].icon + ' ' + pool[i].short + ' ' + pool[i].pct + '%</span>');
+    chestOddsEl.innerHTML = '<span class="odd lead">공정 난수 확률</span> · ' + parts.join(' · ');
+  }
+
+  function fairRng() {
+    var seed = 0;
+    try {
+      if (window.crypto && window.crypto.getRandomValues) {
+        var a = new Uint32Array(1);
+        window.crypto.getRandomValues(a);
+        seed = a[0] >>> 0;
+        var b = new Uint32Array(1);
+        window.crypto.getRandomValues(b);
+        seed = (seed ^ Math.imul((b[0] >>> 0), 2654435761)) >>> 0;
+      }
+    } catch (e) { seed = 0; }
+    if (!seed) seed = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
+    return Core.mulberry32(seed);
+  }
+
+  function openChestPanel() {
+    if (mode !== 'clear' || chest.revealed) return;
+    Audio.unlock();
+    chest.revealed = true;
+    if (chestForce && chestForce.length) {
+      chest.rewards = [];
+      for (var fi = 0; fi < 3; fi++) {
+        var rw = Core.findChestReward(chestForce[fi % chestForce.length]) || Core.rollChestReward(fairRng());
+        chest.rewards.push({
+          id: rw.id, icon: rw.icon, label: rw.label, short: rw.short, kind: rw.kind, item: rw.item || null,
+          amount: rw.amount, weight: rw.weight, rarity: rw.rarity, tag: rw.tag,
+          pct: Math.round((rw.weight / Core.CHEST_TOTAL_WEIGHT) * 1000) / 10
+        });
+      }
+      chestForce = null; // one-shot debug override
+    } else {
+      chest.rewards = Core.rollChests(fairRng(), 3);
+    }
+    if (chestOpenBtn) chestOpenBtn.classList.add('hidden');
+    if (chestRowEl) {
+      chestRowEl.classList.remove('hidden');
+      var btns = chestRowEl.querySelectorAll('.chest-btn');
+      for (var i = 0; i < btns.length; i++) {
+        btns[i].classList.add('sealed');
+        btns[i].disabled = false;
+      }
+    }
+    Audio.ui();
+    Audio.vibrate(12);
+  }
+
+  function chestRewardText(rw) {
+    if (!rw) return '';
+    if (rw.kind === 'double') return '\ucf54\uc778 2\ubc30';
+    return rw.short || rw.label;
+  }
+
+  function pickChest(index) {
+    if (mode !== 'clear' || !chest.revealed || chest.done) return;
+    if (index < 0 || index > 2) return;
+    chest.done = true;
+    chest.picked = index;
+    var reward = chest.rewards[index];
+    var applied = Core.applyChestReward(profile, reward, { clearCoins: chest.clearCoins });
+    chest.result = applied;
+    saveProfile();
+    updateRewardHud();
+
+    var btns = chestRowEl ? chestRowEl.querySelectorAll('.chest-btn') : [];
+    for (var i = 0; i < btns.length; i++) {
+      var rw = chest.rewards[i];
+      var b = btns[i].querySelector('.chest-reward b');
+      var e = btns[i].querySelector('.chest-reward em');
+      if (b) b.textContent = rw.icon;
+      if (e) e.textContent = chestRewardText(rw);
+      btns[i].disabled = true;
+      btns[i].classList.remove('sealed');
+      if (i === index) {
+        btns[i].classList.add('open');
+        if (rw.id === 'jackpot') btns[i].classList.add('jackpot');
+      } else {
+        btns[i].classList.add('revealed');
+        if (rw.id === 'jackpot') btns[i].classList.add('jackpot');
+      }
+    }
+
+    if (chestResultEl) {
+      chestResultEl.classList.remove('hidden', 'jackpot', 'other-win');
+      if (applied.jackpot) {
+        chestResultEl.classList.add('jackpot');
+        chestResultEl.textContent = '\ud83c\udfc6 JACKPOT! +200 \ucf54\uc778! \ud83c\udfc6';
+      } else if (applied.doubled) {
+        chestResultEl.textContent = '\u2728 \ucf54\uc778 2\ubc30! +' + applied.coins + ' \ucf54\uc778 \ucd94\uac00!';
+      } else if (applied.kind === 'item') {
+        var id = applied.id;
+        var nm = id === 'hammer' ? '\ud574\uba38' : (id === 'shuffle' ? '\uc154\ud50c' : '\ud3ed\ud0c4');
+        chestResultEl.textContent = reward.icon + ' \ubb34\ub8cc ' + nm + ' \u00d71 \ud68d\ub4dd!';
+      } else {
+        chestResultEl.textContent = reward.icon + ' +' + applied.coins + ' \ucf54\uc778 \ud68d\ub4dd!';
+      }
+      // 앗으로 바로 보여주는 시선 유도: 선택한 상자가 아니었던 상자에 JACKPOT이 있으면 한 마디더
+      var better = null;
+      for (var k = 0; k < chest.rewards.length; k++) {
+        if (k === index) continue;
+        var other = chest.rewards[k];
+        if (other.id === 'jackpot' && reward.id !== 'jackpot') better = other;
+      }
+      if (better) {
+        window.setTimeout(function () {
+          if (mode !== 'clear' || !chestResultEl) return;
+          chestResultEl.classList.add('other-win');
+          chestResultEl.textContent = '\uc544, \uc606 \uc0c1\uc790\uc5d0 ' + better.icon + ' ' + better.short + '\uc774 \uc788\uc5c8\ub124! \ub2e4\uc74c \ud310\uc5d0 \ub610 \ubf51\uc790!';
+        }, 1400);
+      }
+    }
+
+    // audio + haptics + flying coins
+    Audio.chestOpen();
+    lastSfx.chestOpenAt = clock;
+    Audio.vibrate([0, 25, 35, 45]);
+    if (applied.jackpot) {
+      lastSfx.jackpotAt = clock;
+      window.setTimeout(function () { if (mode === 'clear') Audio.jackpot(); }, 260);
+      Audio.vibrate([0, 30, 40, 30, 40, 90]);
+      flash.color = '#ffd43b';
+      flash.alpha = Math.max(flash.alpha, 0.4);
+      flash.decay = 2.6;
+    } else if (applied.coins > 0) {
+      window.setTimeout(function () { if (mode === 'clear') Audio.coinBig(); }, 220);
+    } else if (applied.kind === 'item') {
+      window.setTimeout(function () { if (mode === 'clear') Audio.buy(); }, 200);
+    }
+    if (chestRowEl && btns[index]) {
+      var rr = btns[index].getBoundingClientRect();
+      if (rr.width) flyCoinsAt(rr.left + rr.width / 2, rr.top + rr.height * 0.45, applied.jackpot ? 8 : Math.min(6, Math.max(2, Math.round((applied.coins || 20) / 40))));
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
   /* HUD                                                                 */
   /* ------------------------------------------------------------------ */
 
@@ -270,6 +475,21 @@
     }
   }
 
+  function showTensionChip(show) {
+    if (!tensionChipEl) return;
+    if (show) {
+      if (canvas) {
+        var r = canvas.getBoundingClientRect();
+        tensionChipEl.style.top = Math.max(8, r.top + 10) + 'px';
+        tensionChipEl.style.left = (r.left + r.width / 2) + 'px';
+      }
+      tensionChipEl.classList.remove('hidden');
+    } else {
+      tensionChipEl.classList.add('hidden');
+    }
+    tensionChipShown = !!show;
+  }
+
   function updateHud() {
     var rules = (season && season.rules) || Core.DEFAULT_RULES;
     var inChapter = !!(state && state.mode === 'chapter');
@@ -300,10 +520,20 @@
       chapterTitleEl.textContent = ch.name;
       movesCountEl.textContent = String(state.moves);
       movesLabelEl.classList.toggle('low', state.moves <= 5);
+      // v0.5: MOVES <= 4 heartbeat tension + 딱 조금만 더! chip (75%+ objective)
+      var lowMoves = mode === 'play' && !resolving && state.moves <= 4 && state.moves > 0 && !state.gameOver;
+      movesLabelEl.classList.toggle('critical', lowMoves);
+      var nearDone = false;
+      if (lowMoves) {
+        var objsNow = Core.chapterObjectives(state);
+        for (var oi = 0; oi < objsNow.length; oi++) if (!objsNow[oi].done && objsNow[oi].pct >= 75) nearDone = true;
+      }
+      showTensionChip(nearDone);
       renderObjectiveChips(chapterObjs, state);
     } else if (!inChapter && mode !== 'title') {
       chapterRow.classList.add('hidden');
       stageRow.classList.remove('hidden');
+      showTensionChip(false);
       var sp = Core.stageProgress(state, rules);
       stageLabel.textContent = 'STAGE ' + sp.stage;
       stageFill.style.width = sp.pct.toFixed(1) + '%';
@@ -311,8 +541,10 @@
     } else {
       chapterRow.classList.add('hidden');
       stageRow.classList.add('hidden');
+      showTensionChip(false);
     }
 
+    updateStreakHud();
     updateRewardHud();
     updateBoosterBar();
   }
@@ -383,8 +615,39 @@
     chapterFailScreen.classList.add('hidden');
     closeHelp();
     closeModal();
+    resetPendingFailStreak();
+    resetChest();
     updateTitlePlay();
     updateHud();
+  }
+
+  function celebrateStreakDrop() {
+    // v0.5 streak >= 2: the free gold 3x3 BONUS BOMB just landed in tray slot 2.
+    var th = currentTheme();
+    var gold = th.fever || '#ffd43b';
+    var L = renderer.layout;
+    var cx = L.boardX + L.boardSize / 2;
+    var cy = L.boardY + L.boardSize * 0.42;
+    var s = state.streak;
+    var info = Core.streakInfo(s);
+    Audio.streakDrop();
+    lastSfx.streakDropAt = clock;
+    Audio.vibrate([0, 30, 40, 70]);
+    flash.color = gold;
+    flash.alpha = Math.max(flash.alpha, 0.28);
+    flash.decay = 2.6;
+    addShake(6, 0.24);
+    zoomFx.startAt = clock; zoomFx.dur = 0.4; zoomFx.amt = 0.05;
+    renderer.ringAt(cx, cy, { from: L.cell * 0.5, to: L.boardSize * 0.8, life: 0.55, color: gold, width: 5 });
+    renderer.popupAt(cx, cy - L.cell * 0.6, 'STREAK \u00d7' + s + '!', { color: gold, size: 34, life: 1.2, rise: 18 });
+    renderer.popupAt(cx, cy + L.cell * 0.25, 'FREE BOMB!', { color: '#ffffff', size: 26, life: 1.25, rise: 16, delay: 0.12 });
+    var slot = L.tray.slots[2];
+    if (slot) {
+      for (var i = 0; i < 8; i++) {
+        renderer.burstAt(slot.x + slot.w / 2 + (Math.random() - 0.5) * slot.w * 0.6, slot.y + slot.h * 0.4, i % 2 ? gold : '#fff6bf', 8, { speed: 180, size: L.tray.cell * 0.16, life: 0.8, up: 60, spread: L.tray.cell * 0.4 });
+      }
+    }
+    showToast('\ud83d\udd25', info.label + ' \ubc84\ud504!', 'STREAK \u00d7' + s + '! FREE BOMB! \u00b7 \ubb34\ub8cc BONUS BOMB(3\u00d73) \uc9c0\uae09' + (info.coinBonusPct ? ' \u00b7 \ud074\ub9ac\uc5b4 \ucf54\uc778 +' + info.coinBonusPct + '%' : ''), 'item');
   }
 
   function startGame(opts) {
@@ -396,8 +659,9 @@
       else chapterId = Core.nextChapterToPlay(profile);
       if (!Core.getChapter(chapterId)) chapterId = 1;
     }
+    resetPendingFailStreak();
     renderer.clearFx();
-    state = Core.createState({ rules: season.rules, best: best, chapter: infinite ? undefined : chapterId });
+    state = Core.createState({ rules: season.rules, best: best, chapter: infinite ? undefined : chapterId, streak: (profile && profile.streak) || 0 });
     renderer.setBoardSize(state.board.length);
     best = Math.max(best, 0);
     isNewBest = false;
@@ -444,7 +708,10 @@
     chapterClearScreen.classList.add('hidden');
     chapterFailScreen.classList.add('hidden');
     closeHelp();
+    resetChest();
     updateHud();
+    // v0.5 streak >= 2: short FREE BOMB drop celebration right after the chapter starts
+    if (!infinite && !tutorial.active && state.streakBomb) celebrateStreakDrop();
     window.__cb && (window.__cb.lastStartAt = Date.now());
   }
 
@@ -517,9 +784,10 @@
 
     var ch = state.chapter;
     var stars = res.stars || Core.chapterStars(ch, state.moves);
-    var record = Core.applyChapterClear(profile, ch.id, { stars: stars, movesLeft: state.moves, score: state.score });
+    // v0.5: finishChapterClear bumps WIN STREAK and adds streak (+25% at 3+) / CLUTCH (+20) coins
+    var record = Core.finishChapterClear(profile, ch.id, { stars: stars, movesLeft: state.moves, score: state.score });
     saveProfile();
-    lastClearInfo = { chapterId: ch.id, stars: stars, nextId: Core.getChapter(ch.id + 1) ? ch.id + 1 : 0 };
+    lastClearInfo = { chapterId: ch.id, stars: stars, nextId: Core.getChapter(ch.id + 1) ? ch.id + 1 : 0, record: record };
 
     clearChapterEl.textContent = 'CH.' + ch.id;
     clearNameEl.textContent = ch.name + ' · ' + ch.board + '\u00d7' + ch.board;
@@ -549,6 +817,40 @@
     }
     nextChapterBtn.classList.toggle('hidden', !lastClearInfo.nextId);
     if (lastClearInfo.nextId) nextChapterBtn.textContent = '다음 챕터 CH.' + lastClearInfo.nextId + ' ▶';
+
+    // v0.5 WIN STREAK / streak bonus / CLUTCH CLEAR badges
+    if (clearStreakBadgeEl) {
+      if (record.streak >= 1) {
+        clearStreakBadgeEl.textContent = '🔥 ' + record.streak + '연승';
+        clearStreakBadgeEl.classList.remove('hidden');
+      } else {
+        clearStreakBadgeEl.classList.add('hidden');
+      }
+    }
+    if (clearStreakBonusEl) {
+      if (record.coinBonusPct > 0 && record.streakBonusCoins > 0) {
+        clearStreakBonusEl.textContent = '🔥 연승 보너스 +' + record.coinBonusPct + '% (+' + record.streakBonusCoins + ' 💰)';
+        clearStreakBonusEl.classList.remove('hidden');
+      } else {
+        clearStreakBonusEl.classList.add('hidden');
+        clearStreakBonusEl.textContent = '';
+      }
+    }
+    if (clearClutchBadgeEl) {
+      if (record.clutch) {
+        clearClutchBadgeEl.textContent = '💓 CLUTCH CLEAR! +' + record.clutchCoins + ' 💰';
+        clearClutchBadgeEl.classList.remove('hidden');
+      } else {
+        clearClutchBadgeEl.classList.add('hidden');
+        clearClutchBadgeEl.textContent = '';
+      }
+    }
+
+    // v0.5 🎁 treasure chest 3-pick-1
+    resetChest();
+    chest.clearCoins = record.coins || 0;
+    renderChestOdds();
+
     chapterClearScreen.classList.remove('hidden');
 
     Audio.chapterClear();
@@ -571,6 +873,7 @@
 
   function showChapterFail(res) {
     mode = 'fail';
+    pendingFailReset = true; // streak breaks UNLESS the player saves it with +5수 계속하기
     resolving = false;
     anim = null;
     selectedSlot = null;
@@ -597,6 +900,7 @@
     if (!state || mode !== 'fail' || state.continueUsed) return;
     var res = Core.continueChapter(state);
     if (!res.valid) return;
+    pendingFailReset = false; // v0.5: saved by +5수 계속하기 -> WIN STREAK survives
     renderer.clearFx();
     mode = 'play';
     resolving = false;
@@ -1411,6 +1715,20 @@
     Audio.tick();
     Audio.vibrate(10);
 
+    // v0.5: MOVES <= 4 -> soft heartbeat tension tick on every spent move
+    if (state.mode === 'chapter' && state.moves > 0 && state.moves <= 4) {
+      Audio.tickUrgent();
+      lastSfx.tickUrgentAt = clock;
+    }
+    // v0.5: COMBO >= 3 or 2+ ENERGY CHAIN -> 0.09s hitstop + micro board zoom pulse
+    if (res.comboStep >= 3 || res.chainDepth >= 2) {
+      hitstopUntil = Math.max(hitstopUntil, clock + 0.09);
+      lastSfx.hitstopAt = clock;
+      zoomFx.startAt = clock;
+      zoomFx.dur = 0.34;
+      zoomFx.amt = (res.comboStep >= 4 || res.chainDepth >= 3) ? 0.05 : 0.035;
+    }
+
     if (res.feverActivated) {
       var th = currentTheme();
       var L = renderer.layout;
@@ -1518,8 +1836,9 @@
         }
         renderer.popupAt(cx, cy, '+' + wave.points, { color: gold, size: 32, life: 0.85 });
       } else {
-        Audio.pop(res.comboStep);
-        Audio.vibrate(res.linesCleared >= 2 ? 35 : 20);
+        Audio.comboBurst(res.comboStep);
+        lastSfx.comboBurstAt = clock;
+        Audio.vibrate(res.comboStep >= 3 ? [0, 16, 26, 24] : (res.linesCleared >= 2 ? 35 : 20));
         addShake(res.linesCleared >= 2 ? 6 : 2.5, res.linesCleared >= 2 ? 0.16 : 0.09);
         hitstopUntil = Math.max(hitstopUntil, clock + (res.linesCleared >= 2 ? 0.05 : 0.025));
         renderer.popupAt(cx, cy - L.cell * 0.15, '+' + wave.points, { color: '#ffffff', size: 30, life: 0.8 });
@@ -1529,7 +1848,7 @@
       }
     } else {
       Audio.chain(wave.depth);
-      Audio.vibrate(35);
+      Audio.vibrate(wave.depth >= 2 ? [0, 18, 24, 34] : 35);
       addShake(4 + wave.depth, 0.14);
       hitstopUntil = Math.max(hitstopUntil, clock + 0.04);
       renderer.popupAt(cx, cy, 'CHAIN \u00d7' + wave.depth + '  +' + wave.points, { color: gold, size: 21, life: 0.85 });
@@ -1776,6 +2095,19 @@
     if (playing) {
       iceLayer = (resolving && viewIce) ? viewIce : (state.ice || null);
     }
+    // v0.5: MOVES <= 4 heartbeat tension border (alive, chapter mode)
+    var tension = { active: false, level: 0 };
+    if (state && mode === 'play' && state.mode === 'chapter' && state.moves > 0 && state.moves <= 4 && !state.gameOver) {
+      tension.active = true;
+      tension.level = state.moves <= 1 ? 1 : 0;
+    }
+    // v0.5: micro board zoom pulse
+    var zoom = 1;
+    if (zoomFx.startAt >= 0) {
+      var zk = (clock - zoomFx.startAt) / zoomFx.dur;
+      if (zk >= 1) zoomFx.startAt = -1;
+      else if (zk >= 0) zoom = 1 + Math.sin(zk * Math.PI) * zoomFx.amt;
+    }
     return {
       time: clock,
       mode: mode,
@@ -1784,6 +2116,8 @@
       ice: iceLayer,
       lockedRows: lockedRows,
       expand: expand,
+      tension: tension,
+      zoom: zoom,
       booster: (mode === 'play' && !resolving && armedBooster) ? { id: armedBooster, hover: boosterHover } : null,
       selectedSlot: selectedSlot,
       draggingSlot: drag ? drag.slotIndex : -1,
@@ -1837,7 +2171,9 @@
         showChapterFail(pf.res);
       }
     }
-    renderer.draw(sceneNow());
+    var sc = sceneNow();
+    lastScene = sc;
+    renderer.draw(sc);
     window.requestAnimationFrame(frame);
   }
 
@@ -1932,12 +2268,19 @@
       startGame({ chapter: cid });
     });
 
-    // v0.4 booster bar
+    // v0.4/v0.5 booster bar + treasure chest
     if (boosterBar) boosterBar.addEventListener('click', function (e) {
       var btn = e.target && e.target.closest ? e.target.closest('.booster-btn') : null;
       if (!btn) return;
       Audio.unlock();
       onBoosterPress(btn.getAttribute('data-item'));
+    });
+    if (chestOpenBtn) chestOpenBtn.addEventListener('click', function () { openChestPanel(); });
+    if (chestRowEl) chestRowEl.addEventListener('click', function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest('.chest-btn') : null;
+      if (!btn) return;
+      Audio.unlock();
+      pickChest(Number(btn.getAttribute('data-chest')));
     });
 
     canvas.addEventListener('pointerdown', onPointerDown);
@@ -2057,6 +2400,17 @@
     buyCancelBtn = document.getElementById('buyCancelBtn');
     toastLayer = document.getElementById('toastLayer');
     coinLayer = document.getElementById('coinLayer');
+    streakBadgeEl = document.getElementById('streakBadge');
+    tensionChipEl = document.getElementById('tensionChip');
+    clearStreakBadgeEl = document.getElementById('clearStreakBadge');
+    clearStreakBonusEl = document.getElementById('clearStreakBonus');
+    clearClutchBadgeEl = document.getElementById('clearClutchBadge');
+    chestPanelEl = document.getElementById('chestPanel');
+    chestOpenBtn = document.getElementById('chestOpenBtn');
+    chestRowEl = document.getElementById('chestRow');
+    chestResultEl = document.getElementById('chestResult');
+    chestOddsEl = document.getElementById('chestOdds');
+    renderChestOdds();
 
     tutorialDone = loadTutorialDone();
     forceTutorial = readForceTutorial();
@@ -2092,6 +2446,17 @@
       get expandAnim() { return expandAnim; },
       get lastClearInfo() { return lastClearInfo; },
       get viewIce() { return viewIce; },
+      get chest() { return chest; },
+      get streak() { return profile ? profile.streak : 0; },
+      get lastSfx() { return lastSfx; },
+      get zoomFx() { return zoomFx; },
+      get pendingFailReset() { return pendingFailReset; },
+      get tensionChipShown() { return tensionChipShown; },
+      get scene() { return lastScene; },
+      forceChest: function (ids) { chestForce = Array.isArray(ids) ? ids.slice() : null; },
+      openChestPanel: openChestPanel,
+      pickChest: pickChest,
+      setStreak: function (n) { if (profile) { profile.streak = Math.max(0, Math.floor(Number(n) || 0)); if (profile.streak > (profile.bestStreak || 0)) profile.bestStreak = profile.streak; saveProfile(); updateStreakHud(); updateRewardHud(); } },
       startGame: startGame,
       startChapter: function (n) { startGame({ chapter: n }); },
       startInfinite: function () { startGame({ infinite: true }); },
@@ -2125,6 +2490,11 @@
       setChapters: function (list) { Core.setChapters(list); },
       setChapterCleared: function (id, stars, opts) {
         var rec = Core.applyChapterClear(profile, id, { stars: stars || 3, movesLeft: (opts && opts.movesLeft) || 5, score: (opts && opts.score) || 2000 });
+        saveProfile(); updateRewardHud(); updateHud(); updateTitlePlay();
+        return rec;
+      },
+      finishChapterClear: function (id, info) {
+        var rec = Core.finishChapterClear(profile, id || (state && state.chapter && state.chapter.id) || 1, info || { stars: 3, movesLeft: (state && state.moves) || 3, score: (state && state.score) || 1000 });
         saveProfile(); updateRewardHud(); updateHud(); updateTitlePlay();
         return rec;
       },

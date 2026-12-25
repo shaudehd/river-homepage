@@ -1,5 +1,5 @@
 /*
- * CHAIN BLAST — Core logic (v0.4)
+ * CHAIN BLAST — Core logic (v0.5)
  * Pure game rules: line clears, ENERGY CHAIN domino clusters, COMBO multiplier,
  * FEVER gauge, smart spawn fairness, revive.
  * v0.2 adds: side-effect-free placement preview (drag predictive highlight),
@@ -11,6 +11,10 @@
  * obstacle layer (2 hits), locked sky rows that unlock and expand the board
  * as lines/chains break through, and exactly 3 booster items (hammer, bomb,
  * shuffle) with coin purchase helpers + chapter/profile persistence.
+ * v0.5 adds: clear treasure chest (3-pick-1 weighted reward pool with fair
+ * RNG), WIN STREAK (consecutive clear counter, streak>=2 free 3x3 bonus bomb
+ * at chapter start, streak>=3 +25% clear coins), CLUTCH CLEAR (+20 coins when
+ * 1-2 MOVES are left) and low-MOVES tension helpers.
  *
  * No DOM, no timers: runs in the browser as window.ChainBlastCore and in
  * tests (QuickJS/Node) via module.exports.
@@ -593,6 +597,8 @@
       chapterFailed: false,
       failReason: null,
       continueUsed: false,
+      streak: 0,          // v0.5: win streak carried into this chapter
+      streakBomb: false,  // v0.5: free 3x3 BONUS BOMB was dropped into the tray
       tray: [null, null, null],
       score: 0,
       best: opts.best || 0,
@@ -622,6 +628,14 @@
     state.tray[0] = tray[0];
     state.tray[1] = tray[1];
     state.tray[2] = tray[2];
+    // v0.5 streak buff: streak >= 2 drops a free gold 3x3 BONUS BOMB in the tray.
+    if (chDef) {
+      state.streak = Math.max(0, Math.floor(Number(opts.streak) || 0));
+      if (streakInfo(state.streak).freeBomb) {
+        state.tray[2] = makeBombPiece();
+        state.streakBomb = true;
+      }
+    }
     return state;
   }
 
@@ -1257,6 +1271,175 @@
     return { ok: true, first: first, coins: coins, items: granted, stars: profile.chapters[key].stars, record: profile.chapters[key] };
   }
 
+  /* ------------------------------------------------------------------ */
+  /* v0.5 — WIN STREAK · CLUTCH CLEAR · treasure chest                    */
+  /* ------------------------------------------------------------------ */
+
+  var STREAK_RULES = {
+    bombAt: 2,          // streak >= 2 -> next chapter starts with a free 3x3 BONUS BOMB
+    coinBonusAt: 3,     // streak >= 3 -> clear coin reward +25%
+    coinBonusPct: 25,
+    clutchMovesMin: 1,  // CLUTCH CLEAR when 1..2 MOVES are left at the moment of the clear
+    clutchMovesMax: 2,
+    clutchCoins: 20
+  };
+
+  function streakInfo(streak) {
+    var s = Math.max(0, Math.floor(Number(streak) || 0));
+    return {
+      streak: s,
+      active: s >= 1,
+      freeBomb: s >= STREAK_RULES.bombAt,
+      coinBonusPct: s >= STREAK_RULES.coinBonusAt ? STREAK_RULES.coinBonusPct : 0,
+      label: s >= 1 ? ('\ud83d\udd25 ' + s + '\uc5f0\uc2b9') : ''
+    };
+  }
+
+  function bumpStreak(profile) {
+    if (!profile) return 0;
+    profile.streak = Math.max(0, Math.floor(Number(profile.streak) || 0)) + 1;
+    if (profile.streak > (Number(profile.bestStreak) || 0)) profile.bestStreak = profile.streak;
+    return profile.streak;
+  }
+
+  function resetStreak(profile) {
+    if (!profile) return 0;
+    profile.streak = 0;
+    return 0;
+  }
+
+  function isClutchClear(movesLeft) {
+    var m = Math.floor(Number(movesLeft) || 0);
+    return m >= STREAK_RULES.clutchMovesMin && m <= STREAK_RULES.clutchMovesMax;
+  }
+
+  function grantStreakBomb(state) {
+    // v0.5 streak buff: streak >= 2 drops a free gold 3x3 BONUS BOMB in the
+    // last tray slot (once per chapter start).
+    if (!state || state.mode !== 'chapter' || !state.chapter) return { granted: false, reason: 'not_chapter' };
+    var info = streakInfo(state.streak);
+    if (!info.freeBomb) return { granted: false, reason: 'no_streak' };
+    if (state.streakBomb) return { granted: false, reason: 'already_granted' };
+    state.tray[2] = makeBombPiece();
+    state.streakBomb = true;
+    return { granted: true, slot: 2, streak: state.streak, piece: state.tray[2] };
+  }
+
+  function finishChapterClear(profile, chapterId, info) {
+    // v0.5 chapter clear wrapper: bumps the WIN STREAK, pays the v0.4 base
+    // reward through applyChapterClear, then adds the streak (+25% at 3+) and
+    // CLUTCH CLEAR (+20 at 1-2 MOVES left) coin bonuses.
+    info = info || {};
+    var ch = getChapter(chapterId);
+    if (!profile || !ch) return { ok: false, reason: 'unknown_chapter', coins: 0, items: {}, first: false, streak: 0, streakBonusCoins: 0, coinBonusPct: 0, clutch: false, clutchCoins: 0 };
+    var movesLeft = Math.max(0, Math.floor(Number(info.movesLeft) || 0));
+    var streak = bumpStreak(profile);
+    var si = streakInfo(streak);
+    var base = applyChapterClear(profile, chapterId, { stars: info.stars, movesLeft: info.movesLeft, score: info.score });
+    if (!base.ok) return base;
+    var baseCoins = base.coins;
+    var streakBonusCoins = si.coinBonusPct ? Math.floor(baseCoins * si.coinBonusPct / 100) : 0;
+    var clutch = isClutchClear(movesLeft);
+    var clutchCoins = clutch ? STREAK_RULES.clutchCoins : 0;
+    var bonus = streakBonusCoins + clutchCoins;
+    if (bonus > 0) addCoins(profile, bonus);
+    base.baseCoins = baseCoins;
+    base.coins = baseCoins + bonus;
+    base.streak = streak;
+    base.bestStreak = profile.bestStreak || streak;
+    base.coinBonusPct = si.coinBonusPct;
+    base.streakBonusCoins = streakBonusCoins;
+    base.clutch = clutch;
+    base.clutchCoins = clutchCoins;
+    base.freeBombNext = si.freeBomb; // this streak already grants a bombing next chapter
+    return base;
+  }
+
+  // v0.5 treasure chest: 3-pick-1 weighted reward pool. Weights are out of 100
+  // so each weight is also the exact probability displayed to the player.
+  var CHEST_POOL = [
+    { id: 'coin50',  icon: '\ud83d\udcb0', label: '+50 \ucf54\uc778',              short: '+50',        kind: 'coins',  amount: 50,  weight: 30, rarity: 'common',  tag: '\ud765\ud568' },
+    { id: 'hammer',  icon: '\ud83d\udd28', label: '\ubb34\ub8cc \ud574\uba38 \u00d71',      short: '\ud574\uba38',      kind: 'item',   item: 'hammer',  amount: 1, weight: 15, rarity: 'common',  tag: '\ud765\ud568' },
+    { id: 'shuffle', icon: '\ud83d\udd04', label: '\ubb34\ub8cc \uc154\ud50c \u00d71',      short: '\uc154\ud50c',      kind: 'item',   item: 'shuffle', amount: 1, weight: 15, rarity: 'common',  tag: '\ud765\ud568' },
+    { id: 'bomb',    icon: '\ud83d\udca3', label: '\ubb34\ub8cc \ud3ed\ud0c4 \u00d71',      short: '\ud3ed\ud0c4',      kind: 'item',   item: 'bomb',    amount: 1, weight: 13, rarity: 'rare',    tag: '\ub808\uc5b4' },
+    { id: 'double',  icon: '\u2728', label: '\ucf54\uc778 2\ubc30! (\ud074\ub9ac\uc5b4 \ubcf4\uc0c1\u00d72)', short: '\ucf54\uc778 2\ubc30',   kind: 'double', amount: 0,  weight: 19, rarity: 'rare',    tag: '\ub808\uc5b4' },
+    { id: 'jackpot', icon: '\ud83c\udfc6', label: 'JACKPOT +200 \ucf54\uc778!',      short: 'JACKPOT',    kind: 'coins',  amount: 200, weight: 8,  rarity: 'jackpot', tag: '\ud76c\uadc0' }
+  ];
+  var CHEST_TOTAL_WEIGHT = 100;
+  (function () {
+    var sum = 0;
+    for (var i = 0; i < CHEST_POOL.length; i++) sum += CHEST_POOL[i].weight;
+    CHEST_TOTAL_WEIGHT = sum;
+  })();
+
+  function chestPool() {
+    var out = [];
+    for (var i = 0; i < CHEST_POOL.length; i++) {
+      var r = CHEST_POOL[i];
+      out.push({
+        id: r.id, icon: r.icon, label: r.label, short: r.short, kind: r.kind, item: r.item || null,
+        amount: r.amount, weight: r.weight, rarity: r.rarity, tag: r.tag,
+        pct: Math.round((r.weight / CHEST_TOTAL_WEIGHT) * 1000) / 10
+      });
+    }
+    return out;
+  }
+
+  function findChestReward(id) {
+    for (var i = 0; i < CHEST_POOL.length; i++) if (CHEST_POOL[i].id === id) return CHEST_POOL[i];
+    return null;
+  }
+
+  function rollChestReward(rng) {
+    var draw = (typeof rng === 'function') ? rng() : Math.random();
+    if (!(draw >= 0 && draw < 1)) draw = 0;
+    var x = draw * CHEST_TOTAL_WEIGHT;
+    var picked = CHEST_POOL[CHEST_POOL.length - 1];
+    for (var i = 0; i < CHEST_POOL.length; i++) {
+      x -= CHEST_POOL[i].weight;
+      if (x < 0) { picked = CHEST_POOL[i]; break; }
+    }
+    return {
+      id: picked.id, icon: picked.icon, label: picked.label, short: picked.short, kind: picked.kind,
+      item: picked.item || null, amount: picked.amount, weight: picked.weight, rarity: picked.rarity,
+      tag: picked.tag, pct: Math.round((picked.weight / CHEST_TOTAL_WEIGHT) * 1000) / 10, roll: draw
+    };
+  }
+
+  function rollChests(rng, count) {
+    var n = Math.max(1, Math.floor(Number(count) || 3));
+    var out = [];
+    for (var i = 0; i < n; i++) out.push(rollChestReward(rng));
+    return out;
+  }
+
+  function applyChestReward(profile, reward, opts) {
+    // Applies the chosen chest reward to the wallet / items immediately.
+    // opts.clearCoins = the chapter's base clear coins (for the 'double' reward).
+    if (!profile || !reward || !findChestReward(reward.id)) return { ok: false, reason: 'invalid', coins: 0, items: {} };
+    opts = opts || {};
+    if (!profile.totals) profile.totals = { coinsEarned: 0, chestsOpened: 0, jackpots: 0 };
+    var coins = 0, items = {}, label = reward.label;
+    if (reward.kind === 'coins') {
+      coins = Math.max(0, Math.floor(Number(reward.amount) || 0));
+      if (coins > 0) addCoins(profile, coins);
+    } else if (reward.kind === 'item' && findBooster(reward.item)) {
+      var n = Math.max(0, Math.floor(Number(reward.amount) || 0));
+      if (n > 0) { addItem(profile, reward.item, n); items[reward.item] = n; }
+    } else if (reward.kind === 'double') {
+      coins = Math.max(0, Math.floor(Number(opts.clearCoins) || 0));
+      if (coins > 0) addCoins(profile, coins);
+      label = '\ucf54\uc778 2\ubc30! +' + coins + ' \ucf54\uc778';
+    }
+    profile.totals.chestsOpened = Math.floor(profile.totals.chestsOpened || 0) + 1;
+    if (reward.id === 'jackpot') profile.totals.jackpots = Math.floor(profile.totals.jackpots || 0) + 1;
+    return {
+      ok: true, id: reward.id, icon: reward.icon, kind: reward.kind, rarity: reward.rarity,
+      coins: coins, items: items, label: label,
+      jackpot: reward.id === 'jackpot', doubled: reward.kind === 'double'
+    };
+  }
+
   /* --------------------------- boosters --------------------------------- */
 
   function finalizeBooster(state, effect) {
@@ -1669,7 +1852,7 @@
 
   function createProfile(dateKey) {
     return {
-      version: 4,
+      version: 5,
       coins: 0,
       ownedSkins: ['neon-tokyo'],
       activeSkin: 'neon-tokyo',
@@ -1677,9 +1860,11 @@
       newAchievements: [],
       stats: createStats(),
       daily: createDaily(dateKey || localDateKey()),
-      totals: { coinsEarned: 0 },
+      totals: { coinsEarned: 0, chestsOpened: 0, jackpots: 0 },
       items: defaultItems(),   // v0.4: hammer 2 · bomb 1 · shuffle 2 (free starters)
-      chapters: {}             // v0.4: { "1": { stars, bestMovesLeft, bestScore, clears } }
+      chapters: {},            // v0.4: { "1": { stars, bestMovesLeft, bestScore, clears } }
+      streak: 0,               // v0.5: consecutive chapter clears (WIN STREAK)
+      bestStreak: 0            // v0.5: best streak reached
     };
   }
 
@@ -1713,9 +1898,21 @@
     if (st.stageReached < 1) st.stageReached = 1;
     p.stats = st;
     p.daily = normalizeDaily(raw.daily, dk);
-    if (raw.totals && typeof raw.totals === 'object' && typeof raw.totals.coinsEarned === 'number' && raw.totals.coinsEarned >= 0) {
-      p.totals.coinsEarned = raw.totals.coinsEarned;
+    if (raw.totals && typeof raw.totals === 'object') {
+      if (typeof raw.totals.coinsEarned === 'number' && isFinite(raw.totals.coinsEarned) && raw.totals.coinsEarned >= 0) {
+        p.totals.coinsEarned = Math.floor(raw.totals.coinsEarned);
+      }
+      if (typeof raw.totals.chestsOpened === 'number' && isFinite(raw.totals.chestsOpened) && raw.totals.chestsOpened >= 0) {
+        p.totals.chestsOpened = Math.floor(raw.totals.chestsOpened);
+      }
+      if (typeof raw.totals.jackpots === 'number' && isFinite(raw.totals.jackpots) && raw.totals.jackpots >= 0) {
+        p.totals.jackpots = Math.floor(raw.totals.jackpots);
+      }
     }
+    // v0.5: WIN STREAK (missing in v0.4 profiles -> 0)
+    if (typeof raw.streak === 'number' && isFinite(raw.streak) && raw.streak >= 0) p.streak = Math.floor(raw.streak);
+    if (typeof raw.bestStreak === 'number' && isFinite(raw.bestStreak) && raw.bestStreak >= 0) p.bestStreak = Math.floor(raw.bestStreak);
+    if (p.bestStreak < p.streak) p.bestStreak = p.streak;
     // v0.4: booster inventory (missing/invalid entries get the free starter count)
     var items = defaultItems();
     if (raw.items && typeof raw.items === 'object') {
@@ -1895,6 +2092,7 @@
     state.chapterFailed = false;
     state.failReason = null;
     state.continueUsed = false;
+    state.streakBomb = false;
     state.tray = [makePiece('dot', 1), makePiece('sq2', 3), makePiece('h3', 4)];
     state.score = 0;
     state.comboStep = 0;
@@ -1998,6 +2196,21 @@
     nextChapterToPlay: nextChapterToPlay,
     totalChaptersCleared: totalChaptersCleared,
     applyChapterClear: applyChapterClear,
+    // v0.5 streak · clutch · treasure chest
+    STREAK_RULES: STREAK_RULES,
+    streakInfo: streakInfo,
+    bumpStreak: bumpStreak,
+    resetStreak: resetStreak,
+    isClutchClear: isClutchClear,
+    grantStreakBomb: grantStreakBomb,
+    finishChapterClear: finishChapterClear,
+    CHEST_POOL: CHEST_POOL,
+    CHEST_TOTAL_WEIGHT: CHEST_TOTAL_WEIGHT,
+    chestPool: chestPool,
+    findChestReward: findChestReward,
+    rollChestReward: rollChestReward,
+    rollChests: rollChests,
+    applyChestReward: applyChestReward,
     useHammer: useHammer,
     useBomb: useBomb,
     shuffleTray: shuffleTray,

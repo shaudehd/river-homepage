@@ -5,7 +5,7 @@ window.CHAIN_BLAST_SEASONS = {
   "season": 1,
   "name": "NEON TOKYO",
   "subtitle": "Season 1 — Neon Tokyo",
-  "version": "0.4",
+  "version": "0.5",
   "status": "active",
   "theme": {
     "background": "#050816",

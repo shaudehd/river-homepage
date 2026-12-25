@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#050816">
   <meta name="robots" content="noindex,nofollow">
-  <meta name="description" content="CHAIN BLAST — neon combo puzzle: 12 chapters, 8x8 to 12x12 expanding boards, ENERGY CHAIN domino detonations, ICE obstacles, FEVER mode and 3 boosters.">
+  <meta name="description" content="CHAIN BLAST — neon combo puzzle: 12 chapters, 8x8 to 12x12 expanding boards, ENERGY CHAIN domino detonations, ICE obstacles, FEVER mode, 3 boosters, treasure chests and WIN STREAK.">
   <title>CHAIN BLAST</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050816'/%3E%3Crect x='7' y='7' width='23' height='23' rx='6' fill='%2300e5ff'/%3E%3Crect x='34' y='7' width='23' height='23' rx='6' fill='%23ff2bd6'/%3E%3Crect x='7' y='34' width='23' height='23' rx='6' fill='%23ffb300'/%3E%3Crect x='34' y='34' width='23' height='23' rx='6' fill='%2300e08a'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=0.4">
+  <link rel="stylesheet" href="style.css?v=0.5">
 </head>
 <body>
   <div id="app">
@@ -49,6 +49,7 @@
         <div class="chapter-head">
           <span id="chapterLabel" class="chapter-label">CH.1</span>
           <span id="chapterTitle" class="chapter-title">첫 걸음</span>
+          <span id="streakBadge" class="streak-badge hidden">🔥 1연승</span>
           <span id="movesLabel" class="moves-label">MOVES <b id="movesCount">20</b></span>
         </div>
         <div id="chapterObjs" class="obj-list"></div>
@@ -107,7 +108,7 @@
         <div class="logo-sub">NEON COMBO PUZZLE</div>
         <h1 class="logo">CHAIN<br><span>BLAST</span></h1>
         <div class="logo-tags">
-          <span>12 CHAPTERS</span><span>8→12 BOARD</span><span>ENERGY CHAIN</span>
+          <span>12 CHAPTERS</span><span>8→12 BOARD</span><span>🔥 WIN STREAK</span>
         </div>
         <div class="title-rules">한 줄 = 팡! &nbsp;·&nbsp; 같은 색 3+ = 연쇄!</div>
         <button id="playBtn" class="btn btn-primary btn-play" type="button">PLAY &#9654;</button>
@@ -125,13 +126,18 @@
       </div>
     </div>
 
-    <!-- v0.4: CHAPTER CLEAR! ★★★ -->
+    <!-- v0.4/v0.5: CHAPTER CLEAR! ★★★ + WIN STREAK / CLUTCH + treasure chest 3-pick-1 -->
     <div id="chapterClearScreen" class="overlay clear-overlay hidden" role="dialog" aria-modal="true" aria-label="챕터 클리어">
       <div class="clear-wrap">
         <div class="clear-kicker">CHAPTER CLEAR!</div>
         <div class="clear-chapter" id="clearChapter">CH.1</div>
         <div class="clear-stars" id="clearStars" aria-label="별점"><span>★</span><span>★</span><span>★</span></div>
         <div class="clear-name" id="clearName">첫 걸음</div>
+        <div id="clearBadges" class="clear-badges">
+          <span id="clearStreakBadge" class="clear-badge streak hidden">🔥 1연승</span>
+          <span id="clearStreakBonus" class="clear-badge bonus hidden">🔥 연승 +25%</span>
+          <span id="clearClutchBadge" class="clear-badge clutch hidden">💓 CLUTCH CLEAR! +20 💰</span>
+        </div>
         <div class="final-score">
           <span class="label">SCORE</span>
           <span id="clearScore" class="final-value">0</span>
@@ -140,6 +146,34 @@
           <span id="clearCoins" class="clear-reward">+40 💰</span>
           <span id="clearItems" class="clear-reward clear-items hidden"></span>
         </div>
+
+        <!-- v0.5: 🎁 보너스 상자 3택 1 -->
+        <div id="chestPanel" class="chest-panel">
+          <button id="chestOpenBtn" class="btn btn-gold chest-open-btn" type="button">🎁 보너스 상자 열기</button>
+          <div id="chestRow" class="chest-row hidden" role="group" aria-label="황금 상자 3개 중 1개를 골라 여세요">
+            <button class="chest-btn" type="button" data-chest="0" aria-label="황금 상자 1">
+              <span class="chest-burst"></span>
+              <span class="chest-lid"><i>?</i></span>
+              <span class="chest-base"></span>
+              <span class="chest-reward"><b></b><em></em></span>
+            </button>
+            <button class="chest-btn" type="button" data-chest="1" aria-label="황금 상자 2">
+              <span class="chest-burst"></span>
+              <span class="chest-lid"><i>?</i></span>
+              <span class="chest-base"></span>
+              <span class="chest-reward"><b></b><em></em></span>
+            </button>
+            <button class="chest-btn" type="button" data-chest="2" aria-label="황금 상자 3">
+              <span class="chest-burst"></span>
+              <span class="chest-lid"><i>?</i></span>
+              <span class="chest-base"></span>
+              <span class="chest-reward"><b></b><em></em></span>
+            </button>
+          </div>
+          <div id="chestResult" class="chest-result hidden" role="status"></div>
+          <div id="chestOdds" class="chest-odds"></div>
+        </div>
+
         <button id="nextChapterBtn" class="btn btn-primary" type="button">다음 챕터 &#9654;</button>
         <div class="clear-sub-actions">
           <button id="clearRetryBtn" class="btn btn-small btn-ghost" type="button">다시 도전</button>
@@ -309,12 +343,13 @@
 
   <div id="toastLayer" class="toast-layer" aria-live="polite"></div>
   <div id="coinLayer" class="coin-layer" aria-hidden="true"></div>
+  <div id="tensionChip" class="tension-chip hidden" role="status">💓 딱 조금만 더!</div>
 
-  <script src="src/season-data.js?v=0.4"></script>
-  <script src="src/chapters.js?v=0.4"></script>
-  <script src="src/core.js?v=0.4"></script>
-  <script src="src/audio.js?v=0.4"></script>
-  <script src="src/renderer.js?v=0.4"></script>
-  <script src="src/main.js?v=0.4"></script>
+  <script src="src/season-data.js?v=0.5"></script>
+  <script src="src/chapters.js?v=0.5"></script>
+  <script src="src/core.js?v=0.5"></script>
+  <script src="src/audio.js?v=0.5"></script>
+  <script src="src/renderer.js?v=0.5"></script>
+  <script src="src/main.js?v=0.5"></script>
 </body>
 </html>

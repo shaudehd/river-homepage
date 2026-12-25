@@ -1,5 +1,5 @@
 /*
- * CHAIN BLAST — Canvas 2D renderer (v0.4)
+ * CHAIN BLAST — Canvas 2D renderer (v0.5)
  * Dark neon board, pre-rendered block sprites (glow baked in for 60fps),
  * tray, drag ghost, particles, shockwave rings, score popups, screen shake,
  * hit flash, golden FEVER border.
@@ -10,6 +10,8 @@
  * v0.4: variable board size (8x8 / 10x10 / 12x12 via setBoardSize), ice
  * obstacle layer (crystal with cracks), locked sky rows + gold expand sweep,
  * booster targeting reticle (hammer / bomb 3x3).
+ * v0.5: low-MOVES heartbeat tension border (red/gold glow pulse) and a micro
+ * board zoom pulse for big combo / 2+ chain hits.
  */
 (function (root) {
   'use strict';
@@ -1432,6 +1434,43 @@
       ctx.restore();
     }
 
+    // v0.5 — MOVES <= 4 heartbeat tension: lub-dub red/gold glow pulse
+    function drawTensionBorder(scene, L, th) {
+      var t = scene.tension;
+      if (!t || !t.active) return;
+      var time = scene.time || 0;
+      var ph = (time * 1.12) % 1;
+      var beat = Math.exp(-ph * 9) + 0.62 * Math.exp(-Math.abs(ph - 0.2) * 16);
+      if (beat > 1) beat = 1;
+      var hard = t.level >= 1 ? 1.2 : 1; // 1 MOVES left -> harder heartbeat
+      var pulse = Math.min(1, beat * hard);
+      var danger = th.danger || '#ff3b6b';
+      var gold = th.fever || '#ffd43b';
+      ctx.save();
+      roundRectPath(ctx, L.boardX - 8, L.boardY - 8, L.boardSize + 16, L.boardSize + 16, 22);
+      ctx.strokeStyle = danger;
+      ctx.shadowColor = pulse > 0.45 ? danger : gold;
+      ctx.shadowBlur = 10 + 26 * pulse;
+      ctx.lineWidth = 2 + 3.5 * pulse;
+      ctx.globalAlpha = 0.35 + 0.6 * pulse;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = gold;
+      ctx.globalAlpha = 0.2 + 0.5 * pulse;
+      ctx.lineWidth = 1.4;
+      roundRectPath(ctx, L.boardX - 3, L.boardY - 3, L.boardSize + 6, L.boardSize + 6, 18);
+      ctx.stroke();
+      // full-screen edge pulse (subtle)
+      ctx.strokeStyle = danger;
+      ctx.shadowColor = danger;
+      ctx.shadowBlur = 18 + 24 * pulse;
+      ctx.lineWidth = 4 + 4 * pulse;
+      ctx.globalAlpha = 0.14 + 0.32 * pulse;
+      roundRectPath(ctx, 4, 4, L.w - 8, L.h - 8, 20);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     self.draw = function (scene) {
       var L = self.layout;
       if (!L) return;
@@ -1443,6 +1482,16 @@
       ctx.save();
       ctx.translate(off.x, off.y);
 
+      // v0.5: micro board zoom pulse (big combo / 2+ chain / streak bomb drop)
+      var zoom = (scene.zoom > 0) ? scene.zoom : 1;
+      ctx.save();
+      if (zoom !== 1) {
+        var zcx = L.boardX + L.boardSize / 2;
+        var zcy = L.boardY + L.boardSize / 2;
+        ctx.translate(zcx, zcy);
+        ctx.scale(zoom, zoom);
+        ctx.translate(-zcx, -zcy);
+      }
       drawBoardBase(scene, L, th);
       drawLockedRows(scene, L, th);
       drawGhost(scene, L);
@@ -1451,15 +1500,18 @@
       if (scene.preview) drawPreview(scene, L);
       drawBoosterTarget(scene, L, th);
       drawExpandFx(scene, L, th);
+      if (scene.preview) drawPreviewChips(scene, L);
+      ctx.restore();
+
       drawTray(scene, L);
       drawDragPiece(scene, L);
       if (scene.tutorial) drawTutorial(scene, L);
-      if (scene.preview) drawPreviewChips(scene, L);
 
       ctx.restore();
 
       drawFx(scene);
       drawFeverBorder(scene, L);
+      drawTensionBorder(scene, L, th);
 
       // full-screen flash (fever / bomb)
       if (scene.flash && scene.flash.alpha > 0) {

@@ -3,7 +3,7 @@
 (function (root) {
   'use strict';
   var data = {
-  "version": "0.4",
+  "version": "0.5",
   "chapters": [
     {
       "id": 1,

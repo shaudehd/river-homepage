@@ -1,7 +1,9 @@
 /*
- * CHAIN BLAST — Procedural Web Audio engine (v0.3)
+ * CHAIN BLAST — Procedural Web Audio engine (v0.5)
  * Zero asset weight: every sound is synthesised with oscillators/noise.
  * No external files, works fully offline.
+ * v0.5: comboBurst (rising 팡!→팅!→샤라랑! chords), tickUrgent (low-MOVES
+ * heartbeat tick), chestOpen jingle, jackpot fanfare, streakDrop whoosh-thud.
  */
 (function (root) {
   'use strict';
@@ -291,6 +293,81 @@
       var base = 84 + (i || 0) * 4;
       tone({ freq: note(base), dur: 0.2, type: 'triangle', gain: 0.12 });
       tone({ freq: note(base + 7), dur: 0.24, type: 'sine', gain: 0.08, delay: 0.03 });
+    },
+
+    // v0.5 — combo burst: 팡! → 팅! → 샤라랑! The scale climbs with the combo
+    // step and adds an octave ting (2+) and a sparkling arpeggio (3+).
+    comboBurst: function (comboStep) {
+      unlock();
+      var step = Math.max(1, Math.min(8, Math.floor(Number(comboStep) || 1)));
+      var base = 60 + (step - 1) * 2; // whole tone up per combo step
+      // 팡! — bright pluck + major triad
+      tone({ freq: note(base), dur: 0.16, type: 'triangle', gain: 0.17 });
+      tone({ freq: note(base + 4), dur: 0.15, type: 'triangle', gain: 0.10, delay: 0.018 });
+      tone({ freq: note(base + 7), dur: 0.2, type: 'sine', gain: 0.12, delay: 0.035 });
+      if (step >= 2) {
+        // 팅! — octave ting + fifth shimmer
+        tone({ freq: note(base + 12), dur: 0.22, type: 'triangle', gain: 0.13, delay: 0.07 });
+        tone({ freq: note(base + 19), dur: 0.26, type: 'sine', gain: 0.09, delay: 0.1 });
+      }
+      if (step >= 3) {
+        // 샤라랑! — sparkling rising arpeggio + air sparkle
+        var arp = [base + 12, base + 16, base + 19, base + 24, base + 28];
+        for (var i = 0; i < arp.length; i++) {
+          tone({ freq: note(arp[i]), dur: 0.2, type: 'sine', gain: 0.1, delay: 0.13 + i * 0.045 });
+        }
+        noise({ dur: 0.3, freq: 6800, gain: 0.05, filterType: 'highpass', delay: 0.12 });
+      }
+    },
+
+    // v0.5 — MOVES <= 4 tension: soft double-beat heartbeat tick
+    tickUrgent: function () {
+      unlock();
+      tone({ freq: 96, toFreq: 54, dur: 0.16, type: 'sine', gain: 0.26 });
+      tone({ freq: 84, toFreq: 46, dur: 0.2, type: 'triangle', gain: 0.14, delay: 0.16 });
+      tone({ freq: note(74), dur: 0.09, type: 'square', gain: 0.04, lowpass: 1800, delay: 0.015 });
+      noise({ dur: 0.04, freq: 2600, gain: 0.05, filterType: 'bandpass' });
+    },
+
+    // v0.5 — treasure chest lid opens: creak sweep + rising jingle
+    chestOpen: function () {
+      unlock();
+      tone({ freq: note(60), toFreq: note(76), dur: 0.22, type: 'triangle', gain: 0.12, attack: 0.02 });
+      var seq = [72, 76, 79, 84];
+      for (var i = 0; i < seq.length; i++) {
+        tone({ freq: note(seq[i]), dur: 0.2, type: 'triangle', gain: 0.13, delay: 0.16 + i * 0.06 });
+        tone({ freq: note(seq[i] + 12), dur: 0.18, type: 'sine', gain: 0.06, delay: 0.17 + i * 0.06 });
+      }
+      tone({ freq: note(88), dur: 0.5, type: 'sine', gain: 0.1, delay: 0.42 });
+      noise({ dur: 0.35, freq: 6000, gain: 0.05, filterType: 'highpass', delay: 0.14 });
+    },
+
+    // v0.5 — JACKPOT fanfare: brass chord + rapid coin run + shimmer
+    jackpot: function () {
+      unlock();
+      var chord = [60, 64, 67, 72, 76];
+      for (var i = 0; i < chord.length; i++) {
+        tone({ freq: note(chord[i]), dur: 0.7, type: 'sawtooth', gain: 0.07, attack: 0.02, lowpass: 2200 + i * 400, delay: i * 0.02 });
+      }
+      var run = [72, 76, 79, 84, 88, 91, 96];
+      for (var j = 0; j < run.length; j++) {
+        tone({ freq: note(run[j]), dur: 0.18, type: 'triangle', gain: 0.13, delay: 0.12 + j * 0.05 });
+        tone({ freq: note(run[j] + 12), dur: 0.16, type: 'sine', gain: 0.06, delay: 0.13 + j * 0.05 });
+      }
+      tone({ freq: note(96), dur: 0.8, type: 'sine', gain: 0.11, delay: 0.52 });
+      noise({ dur: 0.6, freq: 6500, gain: 0.07, filterType: 'highpass', delay: 0.1 });
+    },
+
+    // v0.5 — streak bonus bomb drop: falling whoosh into a heavy thud
+    streakDrop: function () {
+      unlock();
+      tone({ freq: 900, toFreq: 180, dur: 0.28, type: 'sawtooth', gain: 0.07, lowpass: 1600 });
+      noise({ dur: 0.26, freq: 2200, gain: 0.06, filterType: 'bandpass' });
+      tone({ freq: 120, toFreq: 34, dur: 0.4, type: 'sine', gain: 0.36, delay: 0.22 });
+      noise({ dur: 0.3, freq: 800, gain: 0.18, delay: 0.22 });
+      tone({ freq: note(67), dur: 0.2, type: 'triangle', gain: 0.11, delay: 0.3 });
+      tone({ freq: note(74), dur: 0.24, type: 'triangle', gain: 0.1, delay: 0.36 });
+      tone({ freq: note(79), dur: 0.3, type: 'sine', gain: 0.09, delay: 0.42 });
     },
 
     error: function () {
