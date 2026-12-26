@@ -509,6 +509,27 @@ h2 .g{font-family:"Hahmlet",Georgia,serif;color:var(--gold-2);font-weight:700}
   .call-wrap{grid-template-columns:1.1fr .9fr;align-items:center;gap:20px}
   .case-grid{grid-template-columns:repeat(2,1fr)}
 }
+
+/* ---------- demo video (명함 하나면 끝!) ---------- */
+.demo-sec{padding-top:44px}
+.demo-head{text-align:center}
+.demo-head .eyebrow{justify-content:center}
+.demo-head .eyebrow::before{display:none}
+.demo-phone{margin:0 auto;max-width:430px;text-align:center}
+.demo-frame{position:relative;border-radius:28px;padding:6px;background:linear-gradient(135deg,rgba(240,219,166,.9),rgba(212,175,55,.35) 45%,rgba(226,194,117,.6));box-shadow:0 26px 70px rgba(0,0,0,.55), 0 0 0 1px rgba(226,194,117,.25)}
+.demo-video{display:block;width:100%;height:auto;aspect-ratio:9/16;border-radius:22px;background:#050A12;object-fit:cover}
+.demo-cap{margin:12px 0 0;font-size:12.5px;color:var(--muted);letter-spacing:.01em}
+.demo-cta{display:grid;gap:12px;max-width:520px;margin:22px auto 0}
+.demo-btn{display:flex;align-items:center;justify-content:center;min-height:66px;padding:14px 18px;border-radius:18px;font-size:17px;font-weight:800;letter-spacing:-.01em;text-align:center;line-height:1.3;transition:transform .15s ease, box-shadow .15s ease}
+.demo-btn--gold{background:linear-gradient(135deg,#F0DBA6 0%,#E2C275 34%,#D4AF37 66%,#B9932F 100%);color:#171006;box-shadow:0 12px 30px rgba(212,175,55,.30), inset 0 1px 0 rgba(255,255,255,.5)}
+.demo-btn--gold:hover{transform:translateY(-2px);box-shadow:0 16px 36px rgba(212,175,55,.42)}
+.demo-btn--gold:active{transform:translateY(0)}
+.demo-note{margin:14px 0 0;text-align:center;font-size:12px;color:var(--muted);line-height:1.6}
+.demo-note a{color:var(--gold-2);font-weight:700;border-bottom:1px solid var(--hair)}
+@media (min-width:760px){
+  .demo-cta{grid-template-columns:1fr 1fr;max-width:760px}
+  .demo-btn{font-size:16px;min-height:70px}
+}
 </style>
 </head>
 <body>
@@ -583,6 +604,33 @@ h2 .g{font-family:"Hahmlet",Georgia,serif;color:var(--gold-2);font-weight:700}
         </div>
       </div>
     </div>
+  </div>
+</section>
+
+<!-- ================= DEMO VIDEO (눈으로 직접 확인하세요 — 명함 한 장이면 끝!) ================= -->
+<section class="sec demo-sec" id="demo">
+  <div class="wrap">
+    <div class="sec-head demo-head">
+      <p class="eyebrow">Watch &amp; Tap</p>
+      <h2>눈으로 직접 확인하세요 — <span class="g">명함 한 장이면 끝!</span></h2>
+      <p class="sec-sub">사장님 전화번호 하나로 열리는 전자명함 실물 화면을 19초에 담았습니다. 영상부터 보고, 바로 아래 버튼으로 실제 명함을 직접 눌러 보세요.</p>
+    </div>
+
+    <figure class="demo-phone" style="margin-left:auto;margin-right:auto">
+      <div class="demo-frame">
+        <video class="demo-video" controls playsinline webkit-playsinline preload="metadata" poster="assets/river-demo-poster.jpg" width="720" height="1280" aria-label="리버 B2B 명함 하나면 끝! 실물 시연 영상 19초">
+          <source src="assets/river-demo.mp4" type="video/mp4">
+          브라우저가 영상을 지원하지 않으면 <a href="assets/river-demo.mp4">영상 파일</a>을 내려받아 재생해 주세요.
+        </video>
+      </div>
+      <figcaption class="demo-cap">리버 전자명함 실물 시연 · 19초 · 소리 켜고 보세요</figcaption>
+    </figure>
+
+    <div class="demo-cta">
+      <a class="demo-btn demo-btn--gold" href="https://riverkr.co.kr/biz-yy/" target="_blank" rel="noopener">양양 8,665평 명함 직접 눌러보기 →</a>
+      <a class="demo-btn demo-btn--gold" href="https://riverkr.co.kr/biz-kim/" target="_blank" rel="noopener">향남 롯데캐슬 명함 직접 눌러보기 →</a>
+    </div>
+    <p class="demo-note">버튼을 누르면 실제 전자명함이 새 창으로 열립니다 · 전화 <a href="tel:010-3144-0016">010-3144-0016</a></p>
   </div>
 </section>
 
@@ -1037,7 +1085,7 @@ h2 .g{font-family:"Hahmlet",Georgia,serif;color:var(--gold-2);font-weight:700}
 
     <footer class="site-footer">
       <div class="f-brand"><img src="assets/river-logo.png" alt=""><b>RIVER</b></div>
-      <p>상호 리버 | 대표 노명수 | 사업자등록번호 740-55-01034 | 경기도 오산시 오산대역로 232, 1902동 201호(수청동)</p>
+      <p>상호 리버 | 대표 노명수 | 사업자등록번호 740-55-01034</p>
       <p>전화 010-3144-0016 · river.teolove@gmail.com · riverkr.co.kr</p>
       <p style="margin-top:8px"><a href="privacy.html" style="color:var(--gold-2);text-decoration:underline">개인정보처리방침</a> · <a href="https://riverkr.co.kr/" style="color:var(--gold-2);text-decoration:underline">리버 홈페이지</a></p>
       <p style="margin-top:8px">※ 본 페이지는 상담 안내용이며, 광고 성과는 현장·시장 상황에 따라 달라질 수 있습니다. 미리보기 수치는 예시입니다.</p>
