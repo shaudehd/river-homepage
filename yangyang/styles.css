@@ -952,7 +952,7 @@ ul, ol { padding: 0; list-style: none; }
   border: 1px solid var(--line-gold); background: #0C1220;
   box-shadow: 0 44px 90px -52px rgba(0, 0, 0, .92), 0 0 0 1px rgba(6, 10, 18, .6);
 }
-.drone-frame video { cursor: pointer; }
+.drone-frame video { cursor: pointer; height: auto; }
 .drone-note {
   margin-top: 14px; font-size: .76rem; line-height: 1.65;
   color: rgba(237, 233, 225, .56); letter-spacing: -.005em;
