@@ -108,6 +108,18 @@
      카카오톡·당근 인앱 브라우저에서 막히던 fetch → blob → URL.createObjectURL → a.click()
      가로채기 코드는 제거했습니다(인앱 WebView는 blob 다운로드를 처리하지 못함). */
 
+  /* ---------- 실물 드론 브리핑 영상 재생 이벤트 (GA4) ---------- */
+  var droneVideo = document.getElementById('yangyangDroneVideo');
+  if (droneVideo && typeof window.gtag === 'function') {
+    droneVideo.addEventListener('play', function () {
+      if (droneVideo.getAttribute('data-tracked')) return;
+      droneVideo.setAttribute('data-tracked', '1');
+      window.gtag('event', 'drone_video_play', {
+        site: 'yangyang', video: 'yangyang-drone-v2', transport_type: 'beacon'
+      });
+    });
+  }
+
   /* ---------- Reveal on scroll ---------- */
   var revealEls = Array.prototype.slice.call(document.querySelectorAll('.reveal'));
   if ('IntersectionObserver' in window && revealEls.length) {

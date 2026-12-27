@@ -27,7 +27,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preload" as="image" type="image/webp" href="assets/yangyang-8665-road-hero-16x9.webp" media="(min-width: 761px)">
 <link rel="preload" as="image" type="image/webp" href="assets/yangyang-8665-road-hero-9x16.webp" media="(max-width: 760px)">
-<link rel="stylesheet" href="styles.css?v=20261223a">
+<link rel="stylesheet" href="styles.css?v=20261227a">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -171,6 +171,27 @@ document.addEventListener('click', function (e) {
         </div>
       </div>
       <p class="container hero-note">히어로 항공 조감은 실제 지적 경계·경사·도로를 반영한 측량 도면이 아닙니다. 가설계 시안은 활용 예시이며, 최종 건폐율·용적률(법령 상한 40%·100%) 및 인허가는 양양군 조례·산지전용·개발행위허가·진입도로 확인 후 확정됩니다.</p>
+    </div>
+  </section>
+
+  <!-- ============ DRONE VIDEO (실물 드론 브리핑 영상) ============ -->
+  <section class="drone-video" id="drone-video" aria-label="실물 드론으로 본 양양 8,665평 영상">
+    <div class="container">
+      <header class="sec-head">
+        <p class="label reveal">REAL DRONE BRIEFING</p>
+        <h2 class="display reveal">실물 드론으로 본 양양 8,665평</h2>
+        <p class="lead reveal">강원 양양군 양양읍 기리 · 인접 2필지 · 1분 07초</p>
+      </header>
+
+      <figure class="drone-figure reveal">
+        <div class="drone-frame">
+          <video id="yangyangDroneVideo" controls playsinline webkit-playsinline preload="metadata" poster="assets/yangyang-drone-poster.jpg" width="1280" height="720" aria-label="실물 드론으로 촬영한 양양 8,665평 인접 2필지 항공 영상, 1분 07초" style="width:100%;aspect-ratio:16/9;display:block;border-radius:12px;background:#0C1220;">
+            <source src="assets/yangyang-drone-v2.mp4" type="video/mp4">
+            이 브라우저는 HTML5 동영상을 지원하지 않습니다. <a href="assets/yangyang-drone-v2.mp4">영상 파일 내려받기</a>
+          </video>
+        </div>
+        <figcaption class="drone-note">※ 3D·위성 지도는 필지 경계 확인용 항공 지도, 52세대 가설계 수치는 참고용입니다.</figcaption>
+      </figure>
     </div>
   </section>
 
@@ -870,7 +891,7 @@ document.addEventListener('click', function (e) {
   </div>
 </div>
 
-<script src="script.js?v=20261223a"></script>
+<script src="script.js?v=20261227a"></script>
 <script src="masterplan.js?v=20261223a"></script>
 </body>
 </html>

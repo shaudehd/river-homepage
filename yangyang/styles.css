@@ -925,3 +925,40 @@ ul, ol { padding: 0; list-style: none; }
   .calc-lines dd { font-size: .9rem; }
   .calc-tab { font-size: .82rem; padding: 0 8px; }
 }
+
+/* ==========================================================================
+   DRONE VIDEO — 실물 드론 브리핑 영상 (#drone-video)
+   ========================================================================== */
+.drone-video {
+  position: relative; background: var(--ink); color: var(--text-d);
+  padding: clamp(72px, 8.6vw, 128px) 0;
+  scroll-margin-top: 70px;
+  border-top: 1px solid var(--line-d);
+  background-image:
+    radial-gradient(980px 520px at 50% -12%, rgba(198, 166, 103, .16), transparent 62%),
+    radial-gradient(760px 420px at 94% 102%, rgba(44, 96, 70, .14), transparent 66%);
+  overflow: clip;
+}
+.drone-video .label { color: var(--gold-2); }
+.drone-video .sec-head { margin-bottom: clamp(24px, 3.2vw, 44px); }
+.drone-video .sec-head .display { color: #F7F3EA; }
+.drone-video .sec-head .lead {
+  margin-top: 16px; color: var(--gold-2);
+  font-size: clamp(.88rem, 1.1vw, 1rem); letter-spacing: .02em;
+}
+.drone-figure { margin: 0; }
+.drone-frame {
+  position: relative; overflow: hidden; border-radius: 16px;
+  border: 1px solid var(--line-gold); background: #0C1220;
+  box-shadow: 0 44px 90px -52px rgba(0, 0, 0, .92), 0 0 0 1px rgba(6, 10, 18, .6);
+}
+.drone-frame video { cursor: pointer; }
+.drone-note {
+  margin-top: 14px; font-size: .76rem; line-height: 1.65;
+  color: rgba(237, 233, 225, .56); letter-spacing: -.005em;
+}
+@media (max-width: 760px) {
+  .drone-video { padding: 60px 0 68px; }
+  .drone-frame { border-radius: 12px; }
+  .drone-note { font-size: .7rem; margin-top: 10px; }
+}
